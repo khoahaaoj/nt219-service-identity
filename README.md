@@ -4,7 +4,16 @@ Nhóm: Hà Nhật Khoa, Nguyễn Tấn Dũng.
 
 Ba dịch vụ Order, Inventory, Billing chạy trên k3s. Order được đọc bản ghi kho S01. Billing có danh tính hợp lệ nhưng không được đọc.
 
-Quyết định thiết kế và thứ tự cổng G0–G5: xem [CLAUDE.md](CLAUDE.md).
+## Thứ tự làm
+
+Chỉ sang bước sau khi bước trước có log thật.
+
+- G0: Inventory đọc được SPIFFE ID của bên gọi qua mTLS.
+- G1: OPA xét quyền, Inventory thực thi. OPA lỗi thì từ chối.
+- G2: Vault Transit và mã hóa S01 bằng AES-256-GCM.
+- G3: cấp, xoay và thu hồi chứng chỉ.
+- G4: Order gọi thay người dùng (F8, RFC 8693).
+- G5: đo p50/p95 và viết báo cáo.
 
 ## Trạng thái
 
