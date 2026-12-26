@@ -1,3 +1,13 @@
+# Kho đã mã hóa. Pod mất thì dữ liệu còn, nhưng không có Vault thì không đọc được.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: inventory-data
+  namespace: shop
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 100Mi } }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -13,10 +23,14 @@ spec:
     spec:
       serviceAccountName: inventory
       automountServiceAccountToken: false
+      securityContext: { fsGroup: 1000 }
       containers:
-        - name: envoy                   # kết thúc mTLS, ghi danh tính bên gọi vào XFCC
+        - name: envoy                   # kết thúc mTLS, ghi danh tính bên gọi vào XFCC; mở mTLS tới Vault
           image: envoyproxy/envoy:v1.40.2
-          args: ["-c", "/conf/inbound.yaml", "--file-flush-interval-msec", "500"]   # log ra ngay để đối chiếu
+          args: ["-c", "/conf/inbound.yaml", "--config-yaml", "$(VAULT_EGRESS)", "--file-flush-interval-msec", "500"]   # log ra ngay để đối chiếu
+          env:
+            - name: VAULT_EGRESS
+              valueFrom: { configMapKeyRef: { name: envoy, key: vault-egress.yaml } }
           ports: [{ containerPort: 8443 }]
           startupProbe:                 # Envoy chỉ mở cổng sau khi nhận được SVID
             tcpSocket: { port: 8443 }
@@ -25,11 +39,14 @@ spec:
           volumeMounts:
             - { name: spire-socket, mountPath: /run/spire/sockets, readOnly: true }
             - { name: envoy, mountPath: /conf, readOnly: true }
+            - { name: vault-ca, mountPath: /vault-ca, readOnly: true }
         - name: app                     # chỉ nghe 127.0.0.1:8080
           image: shop-inventory:dev
           imagePullPolicy: Never
           env:
             - { name: AUTH_MODE, value: service }
+          volumeMounts:
+            - { name: data, mountPath: /data }
         - name: opa                     # chỉ app cùng pod hỏi được
           image: openpolicyagent/opa:1.23.3
           args: ["run", "--server", "--addr=127.0.0.1:8181", "--set=decision_logs.console=true", "/policies/policy.rego"]
@@ -40,6 +57,10 @@ spec:
           hostPath: { path: /run/spire/sockets, type: Directory }
         - name: envoy
           configMap: { name: envoy }
+        - name: vault-ca
+          configMap: { name: vault-ca }
+        - name: data
+          persistentVolumeClaim: { claimName: inventory-data }
         - name: policies
           configMap: { name: policies }
 ---

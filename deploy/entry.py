@@ -20,6 +20,9 @@ def command(shown: dict, spiffe_id: str, parent_id: str, selectors: list[str]) -
     args += ["-spiffeID", spiffe_id, "-parentID", parent_id]
     for selector in selectors:
         args += ["-selector", selector]
+    if not parent_id.endswith("/spire/server"):
+        # SPIRE lấy tên DNS đầu tiên làm CN. Vault Cert Auth báo lỗi nếu CN trống; quyền vẫn xét theo URI SAN.
+        args += ["-dns", spiffe_id.rsplit("/", 1)[1]]
     return args
 
 

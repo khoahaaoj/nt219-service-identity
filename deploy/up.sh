@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Dựng SPIRE và Order, Inventory, Billing trên k3s. Chạy lại được nhiều lần.
+# Dựng SPIRE, Vault và Order, Inventory, Billing trên k3s. Chạy lại được nhiều lần.
 # Đổi cụm bằng biến: KUBECTL="kubectl --kubeconfig x" CTR="..." deploy/up.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KUBECTL=${KUBECTL:-sudo k3s kubectl}
 CTR=${CTR:-sudo k3s ctr}
+export KUBECTL
 
 echo "== Build và nạp image"
 for dir in services/*/; do
@@ -34,8 +35,11 @@ for service in order inventory billing sts; do
   ensure_entry "spiffe://shop.test/$service" "$AGENT" k8s:ns:shop "k8s:sa:$service"
 done
 
-echo "== Dịch vụ"
+echo "== Vault"
 $KUBECTL apply -f deploy/shop/base.yaml
+deploy/vault.sh
+
+echo "== Dịch vụ"
 configmap() { $KUBECTL -n shop create configmap "$@" --dry-run=client -o yaml | $KUBECTL apply -f -; }
 configmap envoy --from-file=deploy/envoy/
 configmap policies --from-file=policies/policy.rego
@@ -45,4 +49,6 @@ $KUBECTL -n shop rollout restart deployment/inventory deployment/order deploymen
 for service in inventory order billing; do
   $KUBECTL -n shop rollout status "deployment/$service" --timeout=180s
 done
+source tests/lib.sh    # first_pod bỏ qua pod đang tắt
+k exec "$(first_pod inventory)" -c app -- python store.py
 $KUBECTL -n shop get pod -l 'app in (order,inventory,billing)' -o wide

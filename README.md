@@ -20,9 +20,10 @@ Chỉ sang bước sau khi bước trước có log thật.
 Cần Linux có Docker và [k3s](https://docs.k3s.io/quick-start).
 
 ```bash
-deploy/up.sh      # build, dựng SPIRE, cấp SPIFFE ID, triển khai Order, Inventory, Billing
+deploy/up.sh      # build, dựng SPIRE và Vault, cấp SPIFFE ID, triển khai Order, Inventory, Billing
 tests/ts01.sh     # danh tính giữ nguyên khi đổi pod và IP, không có SVID thì bị chặn
 tests/ts03.sh     # Billing bị từ chối, giả header không lọt, OPA chết thì từ chối
+tests/ts04.sh     # sửa hoặc tráo bản mã, Billing xin mở khóa, Vault bị niêm phong
 ```
 
 Kết quả từng lượt nằm trong `evidence/`. Test không cần cụm:
@@ -34,6 +35,16 @@ opa test policies
 ```
 
 Mỗi pod có Envoy giữ SVID và nói mTLS. Inventory hỏi OPA chạy cùng pod. Order và Billing hiện là container tạm để script gọi thử.
+
+## Vault
+
+Mỗi bản ghi có một DEK riêng, mã hóa bằng AES-256-GCM. KEK `inventory-kek` nằm trong Vault Transit và không xuất ra được. Envoy của Inventory mở mTLS tới Vault bằng SVID, Vault chỉ cấp token cho `spiffe://shop.test/inventory`.
+
+- **Unseal key và root token** nằm ở `~/.config/nt219/vault-init.json`, ngoài repo. Mất tệp này là mất KEK, tức mất dữ liệu.
+- **Chạy lại `deploy/vault.sh`** khi máy vừa khởi động, vì Vault tự niêm phong; hoặc khi CA của SPIRE đã xoay, vì Vault giữ một bản sao trust bundle. Quên thì Inventory trả 503, không lộ dữ liệu.
+- **CA của SPIRE** mặc định sống 24 giờ: CA kế tiếp vào bundle từ giờ thứ 12, bắt đầu ký từ giờ thứ 20 (mã nguồn 1.17.0: [slot.go](https://github.com/spiffe/spire/blob/v1.17.0/pkg/server/ca/manager/slot.go), [lifetime.go](https://github.com/spiffe/spire/blob/v1.17.0/pkg/server/ca/lifetime.go)). Chạy `vault.sh` trong khoảng đó thì không gián đoạn.
+- **Common Name:** Vault Cert Auth lấy CN làm tên alias và báo lỗi khi CN trống, mà SVID mặc định để trống CN. Vì vậy entry SPIRE có thêm tên DNS, SPIRE lấy tên này làm CN. Quyền vẫn xét theo URI SAN.
+- **Giới hạn:** một unseal key do một người giữ; audit log ra stdout của pod nên mất khi pod bị xóa; token Vault là bearer, sống 15 phút trong bộ nhớ app.
 
 ## API đối chứng
 

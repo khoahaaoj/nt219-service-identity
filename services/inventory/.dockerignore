@@ -2,4 +2,5 @@
 !requirements.txt
 !api.py
 !authorize.py
+!store.py
 !xfcc.py

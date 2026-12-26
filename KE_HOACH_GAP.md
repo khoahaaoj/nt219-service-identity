@@ -31,6 +31,8 @@ Trễ thì giữ đúng thứ tự G1 → G2 → G4 bearer → G4 `cnf` → G3 �
 - Mỗi việc một nhánh và một PR, người kia xem rồi gộp.
 - `deploy/up.sh` tự build mọi `services/<tên>/Dockerfile` thành image `shop-<tên>:dev`. Dũng thay image của container `app` trong `deploy/shop/order.yaml` và `billing.yaml`, giữ tên `app` và giữ Python trong image vì `tests/` gọi vào đó.
 - Dịch vụ nhận cuộc gọi (kể cả STS) dùng lại `deploy/envoy/inbound.yaml`. Thêm STS thì thêm một listener `127.0.0.1:9001` vào `deploy/envoy/outbound.yaml`.
+- `deploy/entry.py` thêm tên DNS trùng tên dịch vụ vào mỗi entry, nên SVID có CN. Vault cần CN; mọi chỗ khác vẫn xét theo SPIFFE ID, không xét CN.
+- Khởi động lại máy hoặc để cụm chạy quá 20 giờ thì chạy `deploy/vault.sh` trước khi test hay đo. Không chạy thì Inventory trả 503.
 - Các pod cùng dịch vụ trên một node dùng chung một SVID (thấy trên cụm thử 26/12, `tests/ts01.sh` in lại số serial). Muốn có chứng chỉ khác cho TS-06b thì tạo entry thứ hai, cùng SPIFFE ID nhưng khác selector.
 
 ## Prompt cho Khoa
