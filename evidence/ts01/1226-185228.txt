@@ -1,0 +1,60 @@
+# ts01, 2026-12-26T18:52:28+07:00
+commit 0b2e457
+policy.rego sha256 f4908259bc59b34d
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. Ba bản Order, ba IP
+deployment.apps/order scaled
+Waiting for deployment "order" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "order" rollout to finish: 2 of 3 updated replicas are available...
+deployment "order" successfully rolled out
+order-86994f546d-4vmk8     ip=10.42.0.110  spiffe://shop.test/order serial=e6efde1a5b5254df7d2db2fff1647e9e
+ĐẠT   order-86994f546d-4vmk8 đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-86994f546d-4vmk8 đúng IP nguồn: 10.42.0.110
+ĐẠT   order-86994f546d-4vmk8 đúng danh tính: spiffe://shop.test/order
+order-86994f546d-kv2dw     ip=10.42.0.107  spiffe://shop.test/order serial=e6efde1a5b5254df7d2db2fff1647e9e
+ĐẠT   order-86994f546d-kv2dw đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-86994f546d-kv2dw đúng IP nguồn: 10.42.0.107
+ĐẠT   order-86994f546d-kv2dw đúng danh tính: spiffe://shop.test/order
+order-86994f546d-xblq8     ip=10.42.0.109  spiffe://shop.test/order serial=e6efde1a5b5254df7d2db2fff1647e9e
+ĐẠT   order-86994f546d-xblq8 đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-86994f546d-xblq8 đúng IP nguồn: 10.42.0.109
+ĐẠT   order-86994f546d-xblq8 đúng danh tính: spiffe://shop.test/order
+Số serial SVID khác nhau của ba bản Order cùng node: 1 (1 là dùng chung chứng chỉ)
+
+== 2. Xóa hết pod Order, pod mới có tên và IP mới
+deployment.apps/order scaled
+pod "order-85656f8875-vwcqw" deleted from shop namespace
+pod "order-86994f546d-4vmk8" deleted from shop namespace
+pod "order-86994f546d-kv2dw" deleted from shop namespace
+pod "order-86994f546d-xblq8" deleted from shop namespace
+deployment "order" successfully rolled out
+trước: order-86994f546d-kv2dw 10.42.0.107 
+sau:   order-86994f546d-wpx58 10.42.0.111
+ĐẠT   pod Order đã đổi: khác
+order-86994f546d-wpx58     ip=10.42.0.111  spiffe://shop.test/order serial=e6efde1a5b5254df7d2db2fff1647e9e
+ĐẠT   order-86994f546d-wpx58 đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-86994f546d-wpx58 đúng IP nguồn: 10.42.0.111
+ĐẠT   order-86994f546d-wpx58 đúng danh tính: spiffe://shop.test/order
+
+== 3. Pod không có entry trong SPIRE
+deployment.apps/stranger created
+Waiting for deployment "stranger" rollout to finish: 0 of 1 updated replicas are available...
+deployment "stranger" successfully rolled out
+ĐẠT   qua Envoy của mình, không xin được SVID: ERR <urlopen error [Errno 111] Connection refused>
+tls-khong-chung-chi BLOCKED SSLError(1, '[SSL: TLSV13_ALERT_CERTIFICATE_REQUIRED] tlsv13 alert certificate required (_ssl.c:2581)')
+http-thuong BLOCKED RemoteDisconnected('Remote end closed connection without response')
+thang-cong-app BLOCKED ConnectionRefusedError(111, 'Connection refused')
+ĐẠT   gọi thẳng theo ba đường, số đường bị chặn: 3
+Envoy của Inventory ghi:
+{"log":"connection","peer_ip":"10.42.0.112","peer_uri":null,"time":"2026-12-26T11:52:52.930Z","tls":"TLSv1.3","tls_error":"TLS_error:|268435648:SSL_routines:OPENSSL_internal:PEER_DID_NOT_RETURN_A_CERTIFICATE:peer_did_not_provide_required_client_certificate:TLS_error_end"}
+{"log":"connection","peer_ip":"10.42.0.112","peer_uri":null,"time":"2026-12-26T11:52:52.938Z","tls":"TLSv1.2","tls_error":"TLS_error:|268435612:SSL_routines:OPENSSL_internal:HTTP_REQUEST:TLS_error_end"}
+
+== 4. Billing có SVID hợp lệ nhưng không phải Order
+ĐẠT   Billing đọc S01: 403 {"detail":"Forbidden"}
+
+KẾT QUẢ: ĐẠT
+deployment.apps "stranger" deleted from shop namespace
+deployment.apps/order scaled

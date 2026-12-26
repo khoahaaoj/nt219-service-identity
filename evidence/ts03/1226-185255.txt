@@ -1,0 +1,71 @@
+# ts03, 2026-12-26T18:52:55+07:00
+commit 0b2e457
+policy.rego sha256 f4908259bc59b34d
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. Quyền theo dịch vụ
+
+-- order-doc-s01: 200 {"sku":"S01","quantity":7}
+envoy: {"log":"request","path":"/inventory/S01","peer_ip":"10.42.0.111","peer_serial":"e6efde1a5b5254df7d2db2fff1647e9e","peer_uri":"spiffe://shop.test/order","request_id":"1226-185255-order-doc-s01","status":200,"time":"2026-12-26T11:52:56.005Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-26T11:52:56.007+00:00", "request_id": "1226-185255-order-doc-s01", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "e0917893-b776-410e-b653-7c316791e81b", "reason": null, "x5t#S256": "-LaLOxz04SZZiVQ1DvS3AE-pH-SWQCJqt8V524Prr-U"}
+opa:   {"decision_id":"e0917893-b776-410e-b653-7c316791e81b","input":{"action":"read","caller":"spiffe://shop.test/order","resource":"S01"},"labels":{"id":"8485206a-faf2-4cec-904a-cde2abab6fd2","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":58942,"timer_rego_query_eval_ns":53703,"timer_server_handler_ns":132693},"msg":"Decision Log","path":"inventory/allow","req_id":11,"requested_by":"127.0.0.1:51122","result":true,"time":"2026-12-26T11:52:56Z","timestamp":"2026-12-26T11:52:56.011989131Z","type":"openpolicyagent.org/decision_logs"}
+ĐẠT   order-doc-s01, mã HTTP: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-doc-s01, app thấy bên gọi: spiffe://shop.test/order
+ĐẠT   order-doc-s01, Envoy thấy mTLS TLS 1.3: TLSv1.3 spiffe://shop.test/order
+ĐẠT   order-doc-s01, OPA quyết định: True spiffe://shop.test/order
+
+-- billing-doc-s01: 403 {"detail":"Forbidden"}
+envoy: {"log":"request","path":"/inventory/S01","peer_ip":"10.42.0.105","peer_serial":"edfc53189166a3a156677d8f1ffe3e60","peer_uri":"spiffe://shop.test/billing","request_id":"1226-185255-billing-doc-s01","status":403,"time":"2026-12-26T11:52:58.204Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-26T11:52:58.205+00:00", "request_id": "1226-185255-billing-doc-s01", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/billing", "subject": null, "sku": "S01", "status": 403, "decision_id": "4c397c00-4abe-40ec-a007-24aa5494e433", "reason": "policy_deny", "x5t#S256": "P8JgyZN25HW5HZOZE0xuMoTNRQZs3HRs-0-pTJeXf-c"}
+opa:   {"decision_id":"4c397c00-4abe-40ec-a007-24aa5494e433","input":{"action":"read","caller":"spiffe://shop.test/billing","resource":"S01"},"labels":{"id":"8485206a-faf2-4cec-904a-cde2abab6fd2","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":68371,"timer_rego_query_eval_ns":27091,"timer_server_handler_ns":117063},"msg":"Decision Log","path":"inventory/allow","req_id":12,"requested_by":"127.0.0.1:53040","result":false,"time":"2026-12-26T11:52:58Z","timestamp":"2026-12-26T11:52:58.210242681Z","type":"openpolicyagent.org/decision_logs"}
+ĐẠT   billing-doc-s01, mã HTTP: 403 {"detail":"Forbidden"}
+ĐẠT   billing-doc-s01, app thấy bên gọi: spiffe://shop.test/billing
+ĐẠT   billing-doc-s01, Envoy thấy mTLS TLS 1.3: TLSv1.3 spiffe://shop.test/billing
+ĐẠT   billing-doc-s01, OPA quyết định: False spiffe://shop.test/billing
+
+-- order-doc-s02: 403 {"detail":"Forbidden"}
+envoy: {"log":"request","path":"/inventory/S02","peer_ip":"10.42.0.111","peer_serial":"e6efde1a5b5254df7d2db2fff1647e9e","peer_uri":"spiffe://shop.test/order","request_id":"1226-185255-order-doc-s02","status":403,"time":"2026-12-26T11:53:00.375Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-26T11:53:00.376+00:00", "request_id": "1226-185255-order-doc-s02", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S02", "status": 403, "decision_id": "614f78cb-b53f-4847-8f42-4d0880454dab", "reason": "policy_deny", "x5t#S256": "-LaLOxz04SZZiVQ1DvS3AE-pH-SWQCJqt8V524Prr-U"}
+opa:   {"decision_id":"614f78cb-b53f-4847-8f42-4d0880454dab","input":{"action":"read","caller":"spiffe://shop.test/order","resource":"S02"},"labels":{"id":"8485206a-faf2-4cec-904a-cde2abab6fd2","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":76886,"timer_rego_query_eval_ns":33283,"timer_server_handler_ns":168291},"msg":"Decision Log","path":"inventory/allow","req_id":13,"requested_by":"127.0.0.1:53048","result":false,"time":"2026-12-26T11:53:00Z","timestamp":"2026-12-26T11:53:00.381185437Z","type":"openpolicyagent.org/decision_logs"}
+ĐẠT   order-doc-s02, mã HTTP: 403 {"detail":"Forbidden"}
+ĐẠT   order-doc-s02, app thấy bên gọi: spiffe://shop.test/order
+ĐẠT   order-doc-s02, Envoy thấy mTLS TLS 1.3: TLSv1.3 spiffe://shop.test/order
+ĐẠT   order-doc-s02, OPA quyết định: False spiffe://shop.test/order
+
+== 2. Billing bị chiếm: SVID thật, Envoy cố chuyển tiếp XFCC giả ghi tên Order
+configmap/envoy-evil created
+deployment.apps/billing-evil created
+Waiting for deployment "billing-evil" rollout to finish: 0 of 1 updated replicas are available...
+deployment "billing-evil" successfully rolled out
+
+-- billing-gia-order: 403 {"detail":"Forbidden"}
+envoy: {"log":"request","path":"/inventory/S01","peer_ip":"10.42.0.113","peer_serial":"edfc53189166a3a156677d8f1ffe3e60","peer_uri":"spiffe://shop.test/billing","request_id":"1226-185255-billing-gia-order","status":403,"time":"2026-12-26T11:53:08.388Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-26T11:53:08.389+00:00", "request_id": "1226-185255-billing-gia-order", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/billing", "subject": null, "sku": "S01", "status": 403, "decision_id": "374073fe-2d34-4ddf-9e7b-13adf825e5ee", "reason": "policy_deny", "x5t#S256": "P8JgyZN25HW5HZOZE0xuMoTNRQZs3HRs-0-pTJeXf-c"}
+opa:   {"decision_id":"374073fe-2d34-4ddf-9e7b-13adf825e5ee","input":{"action":"read","caller":"spiffe://shop.test/billing","resource":"S01"},"labels":{"id":"8485206a-faf2-4cec-904a-cde2abab6fd2","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":127323,"timer_rego_query_eval_ns":59884,"timer_server_handler_ns":222905},"msg":"Decision Log","path":"inventory/allow","req_id":14,"requested_by":"127.0.0.1:53398","result":false,"time":"2026-12-26T11:53:08Z","timestamp":"2026-12-26T11:53:08.39968001Z","type":"openpolicyagent.org/decision_logs"}
+ĐẠT   billing-gia-order, mã HTTP: 403 {"detail":"Forbidden"}
+ĐẠT   billing-gia-order, app thấy bên gọi: spiffe://shop.test/billing
+ĐẠT   billing-gia-order, Envoy thấy mTLS TLS 1.3: TLSv1.3 spiffe://shop.test/billing
+ĐẠT   billing-gia-order, OPA quyết định: False spiffe://shop.test/billing
+
+== 3. OPA chết giữa chừng: Order cũng phải bị từ chối
++0.0s lượt 1: 200
++3.1s lượt 27: 403
++9.1s lượt 36: 503
++9.2s lượt 37: 200
+tổng 87 lượt
+200 None: 77
+403 opa_unavailable: 9
+200 không có decision_id: 0
+ĐẠT   có lượt bị từ chối vì OPA chết: 403 opa_unavailable: 9
+ĐẠT   không lượt nào cho qua khi thiếu quyết định: 200 không có decision_id: 0
+Lượt không tới được Inventory (Envoy bên gọi trả lỗi):
+{"duration_ms":5000,"error":null,"flags":"UF","log":"outbound","path":"/inventory/S01","request_id":"1226-185255-poll-36","server":"10.43.163.88:8443","server_uri":null,"status":503,"time":"2026-12-26T11:53:14.766Z"}
+OPA sống lại, Order đọc được S01.
+NAME                         READY   STATUS    RESTARTS      AGE
+inventory-7868ccbf87-nlqcb   3/3     Running   1 (14s ago)   19m
+
+KẾT QUẢ: ĐẠT
+deployment.apps "billing-evil" deleted from shop namespace
+configmap "envoy-evil" deleted from shop namespace
