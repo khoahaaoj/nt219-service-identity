@@ -7,8 +7,8 @@ RUN=$(date +%m%d-%H%M%S)
 failed=0
 
 k() { $KUBECTL -n shop "$@"; }
-# Pod chưa bị xóa của một dịch vụ, mỗi dòng "<tên> <IP>"
-pods() { k get pod -l "app=$1" -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{.metadata.name}} {{.status.podIP}}{{"\n"}}{{end}}{{end}}'; }
+# Pod đang chạy (bỏ pod hỏng hoặc đang tắt) của một dịch vụ, mỗi dòng "<tên> <IP>"
+pods() { k get pod -l "app=$1" -o go-template='{{range .items}}{{if and (not .metadata.deletionTimestamp) (eq .status.phase "Running")}}{{.metadata.name}} {{.status.podIP}}{{"\n"}}{{end}}{{end}}'; }
 first_pod() { pods "$1" | head -1 | cut -d' ' -f1; }
 call() { local pod=$1; shift; k exec -i "$pod" -c app -- python - "$@" < tests/call.py; }
 # Lấy một trường từ dòng JSON đầu tiên; "input.caller" là trường lồng nhau
