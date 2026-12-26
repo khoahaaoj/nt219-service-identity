@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TS-03 (Track E, T3): Billing xác thực được nhưng OPA từ chối; giả danh và OPA chết đều không lọt.
+# TS-03 (Track E, T3): Billing authenticates but OPA denies it; impersonation and a dead OPA do not get through either.
 cd "$(dirname "$0")/.."
 source tests/lib.sh
 start_evidence ts03
@@ -10,7 +10,7 @@ FAKE="X-Forwarded-Client-Cert:Hash=$(printf '0%.0s' {1..64});URI=spiffe://shop.t
 order=$(first_pod order); billing=$(first_pod billing); inventory=$(first_pod inventory)
 wait_ready "$order"
 
-show() { # show <pod> <tên ca> <mã> <mã hàng> <ID mong đợi> [header]: gọi rồi nối log Envoy, app, OPA
+show() { # show <pod> <case> <status> <sku> <expected ID> [header]: call, then join the Envoy, app and OPA logs
   local id="$RUN-$2" result envoy app opa
   result=$(call "$1" "$INVENTORY/$4" "$id" "${@:6}")
   sleep 1
@@ -61,7 +61,7 @@ P
 echo "$summary"
 check "có lượt bị từ chối vì OPA chết" '403 opa_unavailable: *' "$(grep opa_unavailable <<<"$summary")"
 check "không lượt nào cho qua khi thiếu quyết định" '200 không có decision_id: 0' "$(tail -1 <<<"$summary")"
-# OPA chết làm pod NotReady, Service gỡ Inventory ra nên kết nối mới treo rồi 503. Vẫn là từ chối.
+# A dead OPA makes the pod NotReady and the Service drops Inventory, so new connections hang and then get 503. Still a refusal.
 echo "Lượt không tới được Inventory (Envoy bên gọi trả lỗi):"
 k logs "$order" -c envoy --since=2m | grep -F "$RUN-poll-" | grep -E '"status":5' || echo "không có"
 wait_ready "$order"

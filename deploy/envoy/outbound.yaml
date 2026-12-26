@@ -1,16 +1,16 @@
-# Envoy bên gọi: app gọi http://127.0.0.1:9000, Envoy nói mTLS với Inventory bằng SVID của pod.
+# Calling Envoy: the app calls http://127.0.0.1:9000 and Envoy speaks mTLS to Inventory with the pod's SVID.
 node: { id: outbound, cluster: outbound }
 static_resources:
   listeners:
     - name: from_app
-      address: { socket_address: { address: 127.0.0.1, port_value: 9000 } }   # chỉ app cùng pod gọi được
+      address: { socket_address: { address: 127.0.0.1, port_value: 9000 } }   # reachable by the app in this pod only
       filter_chains:
         - filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: outbound
-                access_log:              # server_uri là danh tính Inventory mà Envoy này đã kiểm
+                access_log:              # server_uri is the Inventory identity verified by this Envoy
                   - name: envoy.access_loggers.stdout
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
@@ -38,7 +38,7 @@ static_resources:
   clusters:
     - name: inventory
       type: STRICT_DNS
-      dns_lookup_family: V4_ONLY         # k3s ở đây chỉ dùng IPv4
+      dns_lookup_family: V4_ONLY         # this k3s cluster is IPv4 only
       load_assignment:
         cluster_name: inventory
         endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: inventory.shop.svc.cluster.local, port_value: 8443 } } } }] }]
@@ -49,7 +49,7 @@ static_resources:
           common_tls_context:
             tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3 }
             tls_certificate_sds_secret_configs:
-              - name: default              # SVID của pod này, xin thẳng SPIRE agent
+              - name: default              # this pod's SVID, fetched from the SPIRE agent
                 sds_config: &sds
                   resource_api_version: V3
                   api_config_source:
@@ -57,7 +57,7 @@ static_resources:
                     transport_api_version: V3
                     grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }]
             combined_validation_context:
-              default_validation_context:  # server phải đúng là Inventory, không phải dịch vụ khác cùng CA
+              default_validation_context:  # the server must be Inventory, not another service under the same CA
                 match_typed_subject_alt_names:
                   - { san_type: URI, matcher: { exact: "spiffe://shop.test/inventory" } }
               validation_context_sds_secret_config:

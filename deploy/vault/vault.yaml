@@ -6,9 +6,9 @@ metadata:
 data:
   vault.hcl: |
     ui            = false
-    disable_mlock = true    # nên có khi dùng raft; đổi lại, bộ nhớ có thể bị ghi ra swap
+    disable_mlock = true    # recommended with raft; the trade-off is that memory may be swapped to disk
     api_addr      = "https://vault.vault.svc.cluster.local:8200"
-    cluster_addr  = "https://127.0.0.1:8201"    # chỉ một node
+    cluster_addr  = "https://127.0.0.1:8201"    # single node
     storage "raft" {
       path    = "/vault/data"
       node_id = "vault-0"
@@ -46,7 +46,7 @@ spec:
       automountServiceAccountToken: false
       securityContext: { runAsUser: 100, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true }
       containers:
-        - name: vault                   # không có readinessProbe: khi bị niêm phong vẫn trả 503 ngay cho bên gọi
+        - name: vault                   # no readinessProbe: a sealed Vault still answers callers with 503 at once
           image: hashicorp/vault:2.2.3
           command: ["vault", "server", "-config=/vault/conf/vault.hcl"]
           env:

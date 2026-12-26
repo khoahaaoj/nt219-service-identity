@@ -1,4 +1,4 @@
-"""Inventory: xác định bên gọi (từ Envoy), hỏi OPA, rồi mới giải mã và trả số lượng."""
+"""Inventory: identify the caller (from Envoy), ask OPA, and only then decrypt and return the quantity."""
 
 import json
 import os
@@ -11,7 +11,7 @@ import store
 from authorize import authorize
 from xfcc import caller_from_xfcc
 
-# baseline: tin mạng nội bộ, không xác thực, không mã hóa (bản đối chứng). service: mTLS và OPA theo dịch vụ.
+# baseline: trusts the internal network, no authentication, no encryption (for comparison). service: mTLS and per-service OPA.
 AUTH_MODE = os.environ["AUTH_MODE"]
 if AUTH_MODE not in ("baseline", "service"):
     raise RuntimeError(f"AUTH_MODE không hỗ trợ: {AUTH_MODE!r}")

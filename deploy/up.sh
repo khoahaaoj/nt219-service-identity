@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Dựng SPIRE, Vault và Order, Inventory, Billing trên k3s. Chạy lại được nhiều lần.
-# Đổi cụm bằng biến: KUBECTL="kubectl --kubeconfig x" CTR="..." deploy/up.sh
+# Deploys SPIRE, Vault, Order, Inventory and Billing on k3s. Safe to run again.
+# Use another cluster with: KUBECTL="kubectl --kubeconfig x" CTR="..." deploy/up.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KUBECTL=${KUBECTL:-sudo k3s kubectl}
@@ -44,11 +44,11 @@ configmap() { $KUBECTL -n shop create configmap "$@" --dry-run=client -o yaml | 
 configmap envoy --from-file=deploy/envoy/
 configmap policies --from-file=policies/policy.rego
 $KUBECTL apply -f deploy/shop/
-# Tag image và tên ConfigMap không đổi, nên phải khởi động lại pod để nhận bản mới
+# Image tags and ConfigMap names stay the same, so pods must restart to pick up changes
 $KUBECTL -n shop rollout restart deployment/inventory deployment/order deployment/billing
 for service in inventory order billing; do
   $KUBECTL -n shop rollout status "deployment/$service" --timeout=180s
 done
-source tests/lib.sh    # first_pod bỏ qua pod đang tắt
+source tests/lib.sh    # first_pod skips terminating pods
 k exec "$(first_pod inventory)" -c app -- python store.py
 $KUBECTL -n shop get pod -l 'app in (order,inventory,billing)' -o wide

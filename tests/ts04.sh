@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TS-04 (Track F, T4): sửa hoặc tráo bản mã, Billing xin mở khóa, Vault bị niêm phong. Không ca nào ra số lượng.
+# TS-04 (Track H, T4): edited or swapped ciphertext, Billing asking to unwrap, a sealed Vault. No case reveals the quantity.
 cd "$(dirname "$0")/.."
 source tests/lib.sh
 start_evidence ts04
@@ -12,7 +12,7 @@ start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 tamper backup
 trap cleanup EXIT
 
-read_s01() { # read_s01 <tên ca> <mã HTTP> <lý do trong log>: Order đọc S01 rồi xem log của Inventory
+read_s01() { # read_s01 <case> <HTTP status> <reason in the log>: Order reads S01, then check Inventory's log
   local id="$RUN-$1" result app
   result=$(call "$order" "$INVENTORY/S01" "$id")
   app=$(log_of app "$id")
@@ -76,7 +76,7 @@ for line in sys.stdin:
         continue
     row = json.loads(line)
     request, auth = row["request"], row.get("auth", {})
-    # Đăng nhập sai thì lỗi nằm trong response.data (đã băm), lỗi quyền thì nằm ở error
+    # Login failures are in response.data (hashed), permission failures are in error
     refused = row.get("error") or row.get("response", {}).get("data", {}).get("error")
     if row["type"] == "response" and request["path"].startswith(("auth/cert/login", "transit/")):
         print(json.dumps({"time": row["time"], "path": request["path"], "from": request.get("remote_address"), "id": request["id"],

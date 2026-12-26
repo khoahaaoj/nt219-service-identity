@@ -1,4 +1,4 @@
-# Kho đã mã hóa. Pod mất thì dữ liệu còn, nhưng không có Vault thì không đọc được.
+# Encrypted stock. The data outlives the pod, but cannot be read without Vault.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -25,14 +25,14 @@ spec:
       automountServiceAccountToken: false
       securityContext: { fsGroup: 1000 }
       containers:
-        - name: envoy                   # kết thúc mTLS, ghi danh tính bên gọi vào XFCC; mở mTLS tới Vault
+        - name: envoy                   # terminates mTLS and writes the caller's identity to XFCC; opens mTLS to Vault
           image: envoyproxy/envoy:v1.40.2
-          args: ["-c", "/conf/inbound.yaml", "--config-yaml", "$(VAULT_EGRESS)", "--file-flush-interval-msec", "500"]   # log ra ngay để đối chiếu
+          args: ["-c", "/conf/inbound.yaml", "--config-yaml", "$(VAULT_EGRESS)", "--file-flush-interval-msec", "500"]   # flush logs quickly so tests can match them
           env:
             - name: VAULT_EGRESS
               valueFrom: { configMapKeyRef: { name: envoy, key: vault-egress.yaml } }
           ports: [{ containerPort: 8443 }]
-          startupProbe:                 # Envoy chỉ mở cổng sau khi nhận được SVID
+          startupProbe:                 # Envoy opens the port only after it has an SVID
             tcpSocket: { port: 8443 }
             periodSeconds: 1
             failureThreshold: 120
@@ -40,14 +40,14 @@ spec:
             - { name: spire-socket, mountPath: /run/spire/sockets, readOnly: true }
             - { name: envoy, mountPath: /conf, readOnly: true }
             - { name: vault-ca, mountPath: /vault-ca, readOnly: true }
-        - name: app                     # chỉ nghe 127.0.0.1:8080
+        - name: app                     # listens on 127.0.0.1:8080 only
           image: shop-inventory:dev
           imagePullPolicy: Never
           env:
             - { name: AUTH_MODE, value: service }
           volumeMounts:
             - { name: data, mountPath: /data }
-        - name: opa                     # chỉ app cùng pod hỏi được
+        - name: opa                     # reachable by the app in this pod only
           image: openpolicyagent/opa:1.23.3
           args: ["run", "--server", "--addr=127.0.0.1:8181", "--set=decision_logs.console=true", "/policies/policy.rego"]
           volumeMounts:

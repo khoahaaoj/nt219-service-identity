@@ -1,4 +1,4 @@
-"""Thử mã hóa bản ghi với Vault giả: bọc DEK bằng một KEK trong bộ nhớ."""
+"""Record encryption tests with a fake Vault that wraps DEKs with an in-memory KEK."""
 
 import base64
 import os
@@ -63,7 +63,7 @@ def test_ghi_roi_doc_lai(vault):
     assert store.read("S01") == (7, {"kek_version": "v1", "vault_request_id": "r1"})
     assert store.read("S02")[0] == 0
     assert store.read("S99") is None
-    assert vault.logins == 1  # token được dùng lại
+    assert vault.logins == 1  # the token is reused
 
 
 def test_nap_lai_khong_ghi_de():
@@ -82,7 +82,7 @@ def test_moi_ban_ghi_mot_dek_va_mot_nonce():
     assert all(old != new for old, new in zip(before, after))
 
 
-@pytest.mark.parametrize("column, index", [("nonce", 0), ("ciphertext", 0), ("ciphertext", -2)])  # -2 nằm trong tag
+@pytest.mark.parametrize("column, index", [("nonce", 0), ("ciphertext", 0), ("ciphertext", -2)])  # -2 is inside the tag
 def test_sua_mot_bit(column, index):
     store.write("S01", 7)
     value = sql(f"SELECT {column} FROM stock")[0][0]
@@ -103,7 +103,7 @@ def test_trao_nguyen_dong_giua_hai_ma_hang():
     store.seed()
     sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'tam' ELSE sku END")
     sql("UPDATE stock SET sku = 'S01' WHERE sku = 'S02'")
-    with pytest.raises(store.IntegrityError):  # DEK, nonce, tag đều thật, chỉ sai AAD
+    with pytest.raises(store.IntegrityError):  # the DEK, nonce and tag are genuine, only the AAD is wrong
         store.read("S01")
 
 

@@ -15,14 +15,14 @@ spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 5
       containers:
-        - name: envoy                   # giữ SVID, nói mTLS thay cho app
+        - name: envoy                   # holds the SVID and speaks mTLS for the app
           image: envoyproxy/envoy:v1.40.2
           args: ["-c", "/conf/outbound.yaml", "--file-flush-interval-msec", "500"]
           volumeMounts:
             - { name: spire-socket, mountPath: /run/spire/sockets, readOnly: true }
             - { name: envoy, mountPath: /conf, readOnly: true }
-        # shortcut: container tạm để script gọi thử, thay bằng image shop-billing:dev khi Dũng xong D1.
-        # Giữ tên container là "app" và có python, vì tests/ gọi vào đó.
+        # shortcut: placeholder container for the test scripts, replace with image shop-billing:dev once D1 is done.
+        # Keep the container name "app" and keep Python in the image, tests/ runs inside it.
         - name: app
           image: shop-inventory:dev
           imagePullPolicy: Never

@@ -1,4 +1,4 @@
-"""Thử API không cần Envoy và OPA: tự ghi header, thay authorize bằng hàm giả."""
+"""API tests without Envoy or OPA: set the header by hand and replace authorize with a fake."""
 
 import json
 import os
@@ -37,7 +37,7 @@ def test_order_duoc_doc(capsys):
         "r1", "spiffe://shop.test/order", 200, "d1")
 
 
-@pytest.mark.parametrize("sku", ["S01", "S99"])  # mã không tồn tại cũng 403, không lộ kho có gì
+@pytest.mark.parametrize("sku", ["S01", "S99"])  # an unknown SKU also gets 403, so the stock list does not leak
 def test_billing_bi_chan(capsys, sku):
     reply = client.get(f"/inventory/{sku}", headers=[xfcc("billing")])
     assert reply.status_code == 403

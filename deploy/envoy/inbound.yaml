@@ -1,11 +1,11 @@
-# Envoy bên nhận: kết thúc mTLS, rồi báo danh tính bên gọi cho app (127.0.0.1:8080) qua header XFCC.
-# Dùng chung cho mọi dịch vụ nhận cuộc gọi; SVID lấy theo ServiceAccount của pod.
+# Receiving Envoy: terminates mTLS, then passes the caller's identity to the app (127.0.0.1:8080) in the XFCC header.
+# Shared by every service that receives calls; the SVID follows the pod's ServiceAccount.
 node: { id: inbound, cluster: inbound }
 static_resources:
   listeners:
     - name: mtls
       address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
-      access_log:                          # một dòng mỗi kết nối, có cả bắt tay TLS thất bại
+      access_log:                          # one line per connection, including failed TLS handshakes
         - name: envoy.access_loggers.stdout
           typed_config:
             "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
@@ -26,7 +26,7 @@ static_resources:
               common_tls_context:
                 tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3 }
                 tls_certificate_sds_secret_configs:
-                  - name: default          # SVID của pod này, xin thẳng SPIRE agent
+                  - name: default          # this pod's SVID, fetched from the SPIRE agent
                     sds_config: &sds
                       resource_api_version: V3
                       api_config_source:
@@ -34,14 +34,14 @@ static_resources:
                         transport_api_version: V3
                         grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }]
                 validation_context_sds_secret_config:
-                  name: ROOTCA             # trust bundle để kiểm chứng chỉ bên gọi
+                  name: ROOTCA             # trust bundle used to verify the caller's certificate
                   sds_config: *sds
           filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: inbound
-                access_log:                # một dòng mỗi yêu cầu, nối với log app theo request_id
+                access_log:                # one line per request, joined with the app log by request_id
                   - name: envoy.access_loggers.stdout
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
@@ -56,7 +56,7 @@ static_resources:
                           tls: "%DOWNSTREAM_TLS_VERSION%"
                           path: "%REQ(:PATH)%"
                           status: "%RESPONSE_CODE%"
-                forward_client_cert_details: SANITIZE_SET   # xóa header bên ngoài gửi, tự ghi lại
+                forward_client_cert_details: SANITIZE_SET   # drop the header sent from outside and write our own
                 set_current_client_cert_details: { uri: true }
                 route_config:
                   virtual_hosts:
@@ -68,7 +68,7 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
   clusters:
-    - name: app                            # app chỉ ở trong pod
+    - name: app                            # the app is reachable inside the pod only
       type: STATIC
       load_assignment:
         cluster_name: app

@@ -1,4 +1,4 @@
-"""Gọi liên tục để thấy lúc OPA chết và lúc sống lại. Dùng: python - <url> <tiền tố request_id> <số giây>."""
+"""Call repeatedly to see OPA go down and come back. Usage: python - <url> <request_id prefix> <seconds>."""
 
 import sys
 import time

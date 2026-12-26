@@ -1,4 +1,4 @@
-# Khóa, chứng chỉ, secret: không bao giờ commit
+# Keys, certificates and secrets: never commit
 *.key
 *.pem
 *.p12

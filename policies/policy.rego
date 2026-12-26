@@ -1,9 +1,9 @@
 package inventory
 
-# Không có luật nào cho phép thì từ chối
+# Deny unless a rule allows it
 default allow := false
 
-# Order được đọc bản ghi S01
+# Order may read record S01
 allow if {
     input.caller == "spiffe://shop.test/order"
     input.action == "read"

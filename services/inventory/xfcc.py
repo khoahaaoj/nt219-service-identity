@@ -1,10 +1,10 @@
-"""Đọc danh tính bên gọi từ header XFCC do Envoy ghi (SANITIZE_SET)."""
+"""Read the caller's identity from the XFCC header written by Envoy (SANITIZE_SET)."""
 
 import base64
 
 
 def caller_from_xfcc(values: list[str]) -> tuple[str, str]:
-    """Trả (SPIFFE ID, x5t#S256). Header khác dạng Envoy SANITIZE_SET thì từ chối."""
+    """Return (SPIFFE ID, x5t#S256). Reject any header that Envoy SANITIZE_SET would not produce."""
     if len(values) != 1 or "," in values[0]:
         raise ValueError(f"cần đúng một phần tử XFCC, nhận {values}")
     pairs = [part.partition("=") for part in values[0].split(";")]

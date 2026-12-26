@@ -1,4 +1,4 @@
-"""Chạy trong pod, đi qua Envoy tới Vault: thử đăng nhập và mở DEK. Dùng: python - <DEK đã bọc>. Không in token hay khóa."""
+"""Runs in a pod and goes through Envoy to Vault: try to log in and unwrap a DEK. Usage: python - <wrapped DEK>. Never prints a token or key."""
 
 import json
 import sys

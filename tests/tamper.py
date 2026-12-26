@@ -1,4 +1,4 @@
-"""Chạy trong pod Inventory, đóng vai kẻ sửa được tệp kho nhưng không có khóa. Dùng: python - <lệnh>."""
+"""Runs in the Inventory pod as an attacker who can edit the stock file but has no key. Usage: python - <command>."""
 
 import os
 import shutil
@@ -22,7 +22,7 @@ def flip(blob):
 
 
 if command == "backup":
-    if os.path.exists(BACKUP):  # lượt trước chết giữa chừng: bản sao mới là bản đúng
+    if os.path.exists(BACKUP):  # an earlier run died halfway: the backup is the correct copy
         shutil.copy(BACKUP, store.DB_PATH)
     shutil.copy(store.DB_PATH, BACKUP)
 elif command == "restore":
@@ -39,7 +39,7 @@ elif command == "flip-dek":
 elif command == "swap":
     sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'S02' ELSE 'S01' END || '-tam' WHERE sku IN ('S01', 'S02')")
     sql("UPDATE stock SET sku = substr(sku, 1, 3) WHERE sku LIKE '%-tam'")
-elif command == "read-s01-as-s02":  # đối chứng cho ca tráo: chỉ đổi AAD về S02 là giải mã được
+elif command == "read-s01-as-s02":  # control for the swap case: with the AAD set back to S02 it decrypts
     real_aad = store._aad
     store._aad = lambda sku: real_aad("S02")
     print(store.read("S01")[0])
