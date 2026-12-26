@@ -15,9 +15,25 @@ Chỉ sang bước sau khi bước trước có log thật.
 - G4: Order gọi thay người dùng (F8, RFC 8693).
 - G5: đo p50/p95 và viết báo cáo.
 
-## Trạng thái
+## Chạy
 
-Chưa có mã nguồn dịch vụ. Việc đầu tiên là bản đối chứng (baseline).
+Cần Linux có Docker và [k3s](https://docs.k3s.io/quick-start).
+
+```bash
+deploy/up.sh      # build, dựng SPIRE, cấp SPIFFE ID, triển khai Order, Inventory, Billing
+tests/ts01.sh     # danh tính giữ nguyên khi đổi pod và IP, không có SVID thì bị chặn
+tests/ts03.sh     # Billing bị từ chối, giả header không lọt, OPA chết thì từ chối
+```
+
+Kết quả từng lượt nằm trong `evidence/`. Test không cần cụm:
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r services/inventory/requirements.txt pytest
+.venv/bin/pytest services/inventory
+opa test policies
+```
+
+Mỗi pod có Envoy giữ SVID và nói mTLS. Inventory hỏi OPA chạy cùng pod. Order và Billing hiện là container tạm để script gọi thử.
 
 ## API đối chứng
 

@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: billing }
+  template:
+    metadata:
+      labels: { app: billing }
+    spec:
+      serviceAccountName: billing
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: envoy                   # giữ SVID, nói mTLS thay cho app
+          image: envoyproxy/envoy:v1.40.2
+          args: ["-c", "/conf/outbound.yaml", "--file-flush-interval-msec", "500"]
+          volumeMounts:
+            - { name: spire-socket, mountPath: /run/spire/sockets, readOnly: true }
+            - { name: envoy, mountPath: /conf, readOnly: true }
+        # shortcut: container tạm để script gọi thử, thay bằng image shop-billing:dev khi Dũng xong D1.
+        # Giữ tên container là "app" và có python, vì tests/ gọi vào đó.
+        - name: app
+          image: shop-inventory:dev
+          imagePullPolicy: Never
+          command: ["sleep", "infinity"]
+      volumes:
+        - name: spire-socket
+          hostPath: { path: /run/spire/sockets, type: Directory }
+        - name: envoy
+          configMap: { name: envoy }

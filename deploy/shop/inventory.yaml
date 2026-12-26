@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory
+  namespace: shop
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: inventory }
+  template:
+    metadata:
+      labels: { app: inventory }
+    spec:
+      serviceAccountName: inventory
+      automountServiceAccountToken: false
+      containers:
+        - name: envoy                   # kết thúc mTLS, ghi danh tính bên gọi vào XFCC
+          image: envoyproxy/envoy:v1.40.2
+          args: ["-c", "/conf/inbound.yaml", "--file-flush-interval-msec", "500"]   # log ra ngay để đối chiếu
+          ports: [{ containerPort: 8443 }]
+          startupProbe:                 # Envoy chỉ mở cổng sau khi nhận được SVID
+            tcpSocket: { port: 8443 }
+            periodSeconds: 1
+            failureThreshold: 120
+          volumeMounts:
+            - { name: spire-socket, mountPath: /run/spire/sockets, readOnly: true }
+            - { name: envoy, mountPath: /conf, readOnly: true }
+        - name: app                     # chỉ nghe 127.0.0.1:8080
+          image: shop-inventory:dev
+          imagePullPolicy: Never
+          env:
+            - { name: AUTH_MODE, value: service }
+        - name: opa                     # chỉ app cùng pod hỏi được
+          image: openpolicyagent/opa:1.23.3
+          args: ["run", "--server", "--addr=127.0.0.1:8181", "--set=decision_logs.console=true", "/policies/policy.rego"]
+          volumeMounts:
+            - { name: policies, mountPath: /policies, readOnly: true }
+      volumes:
+        - name: spire-socket
+          hostPath: { path: /run/spire/sockets, type: Directory }
+        - name: envoy
+          configMap: { name: envoy }
+        - name: policies
+          configMap: { name: policies }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory
+  namespace: shop
+spec:
+  selector: { app: inventory }
+  ports: [{ port: 8443 }]
