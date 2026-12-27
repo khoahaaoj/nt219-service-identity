@@ -5,7 +5,7 @@ Nhóm: Hà Nhật Khoa, Nguyễn Tấn Dũng.
 Ba dịch vụ Order, Inventory (kho) và Billing chạy trên k3s. Order được đọc bản ghi kho `S01`. Billing có danh tính thật nhưng không được đọc.
 
 - Bài toán, lịch, việc của từng người, quy ước chung: [KE_HOACH_GAP.md](KE_HOACH_GAP.md)
-- Đề xuất đã nộp: [25520854_25520368.pdf](25520854_25520368.pdf)
+- Đề xuất: [25520854_25520368.pdf](25520854_25520368.pdf)
 
 ## Cài lần đầu
 

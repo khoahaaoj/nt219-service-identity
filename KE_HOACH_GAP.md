@@ -1,6 +1,6 @@
 # Kế hoạch 26/12 đến 03/01
 
-Đề tài 26: danh tính mật mã cho các dịch vụ cloud-native. Nhóm: Hà Nhật Khoa, Nguyễn Tấn Dũng. Đề xuất đã nộp: [25520854_25520368.pdf](25520854_25520368.pdf).
+Đề tài 26: danh tính mật mã cho các dịch vụ cloud-native. Nhóm: Hà Nhật Khoa, Nguyễn Tấn Dũng. Đề xuất: [25520854_25520368.pdf](25520854_25520368.pdf).
 
 **Dũng bắt đầu từ đây:** đọc mục 1 đến 3, khoảng 5 phút. Sau đó qua [việc của Dũng](#6-việc-của-dũng) và làm D1. Cách cài và chạy nằm ở [README](README.md).
 
@@ -63,7 +63,7 @@ Nhóm dựng một bản không bảo vệ trước (gọi là bản đối ch�
 | T6 | Trộm chứng chỉ hoặc token rồi dùng ở chỗ khác | mTLS bắt chứng minh có khóa riêng, token gắn với một chứng chỉ | TS-06 | Chưa (D3) |
 | T7 | Order dùng nhiều quyền hơn người dùng có | Đổi token để thu hẹp quyền | TS-07 | Chưa (K3, D2, D3) |
 
-T1 đến T6 có trong đề xuất đã nộp. T7 trong đó ghi là phần mở rộng.
+T1 đến T7 là bảy mối nguy ở mục 3 của đề xuất.
 
 ## 2. Hệ thống chạy thế nào
 
@@ -334,7 +334,7 @@ Lưu kết quả vào evidence/ts06 và evidence/ts07. Chỉ ghi claim đã che,
 ```text
 Đọc KE_HOACH_GAP.md và evidence/. Nhánh: dung/measure. Giải thích bằng tiếng Việt; docstring, comment, commit và PR viết tiếng Anh.
 Dùng k6 đo Order đọc S01 ở bốn bản: baseline, service, bearer, cnf. Cùng máy, cùng mức đồng thời, 3 lượt x 100 yêu cầu sau khi chạy nóng. Đo riêng bước đổi token. Xuất CSV, tính p50, p95 và tỷ lệ lỗi, vẽ biểu đồ, ghi cấu hình máy và phiên bản phần mềm.
-Viết report/truy_vet.md: T1 đến T7, SR, CR, cơ chế, TS, kết quả, đường dẫn tới evidence. Dòng nào chưa có log thì ghi "chưa kiểm chứng", gồm cả phép phát lại JWT-SVID của TS-06.
+Viết report/truy_vet.md: T1 đến T7, SR, CR, cơ chế, TS, kết quả, đường dẫn tới evidence. Dòng nào chưa có log thì ghi "chưa kiểm chứng".
 ```
 
 </details>
@@ -395,7 +395,7 @@ Mỗi phép đo ít nhất 5 lần. Xuất CSV có mốc thời gian vào eviden
 
 ## 8. Bản nộp
 
-Theo mục 10 của đề xuất đã nộp:
+Theo mục 10 của đề xuất:
 
 | Thứ phải nộp | Ai lo |
 |---|---|
@@ -405,42 +405,13 @@ Theo mục 10 của đề xuất đã nộp:
 | CSV đo tốc độ và bảng truy vết | Dũng (D4) |
 | Hướng dẫn vận hành ngắn: thêm dịch vụ, đổi chứng chỉ, xử lý khi một dịch vụ bị chiếm | **Chưa ai nhận** |
 
-### Khác gì so với đề xuất
-
-File PDF đã nộp thì giữ nguyên, không sửa. Khi viết báo cáo **đừng chép nguyên văn** các chỗ dưới đây. Đây là lựa chọn và phát hiện của nhóm, báo cáo phải nói rõ.
-
-**PDF viết sai, báo cáo phải viết lại**
-
-| Trong PDF | Vấn đề | Báo cáo viết |
-|---|---|---|
-| Mục 7, CR-04 | Còn sót câu nháp "hoặc nếu gửi thẳng dữ liệu lên Vault mã hóa thì ghi là..." | Bỏ câu đó. Nhóm dùng `transit/datakey`, app tự mã hóa bằng AES-256-GCM. |
-| Mục 6, CR-02: khóa riêng "sinh tại workload" | SPIRE Agent mới là nơi tạo khóa, rồi đưa cho workload qua socket ([tài liệu SPIRE](https://spiffe.io/docs/latest/spire-about/spire-concepts/)) | "Khóa riêng sinh trên node bởi SPIRE Agent." |
-| Mục 9, TS-06: phát lại JWT-SVID ở pod "không sở hữu private key tương ứng" | JWT-SVID là loại ai cầm cũng dùng được, không có bước chứng minh khóa riêng. Inventory cũng không nhận JWT-SVID. | Giữ dòng này trong bảng, ghi "chưa kiểm chứng". Thử phát lại bằng token đã đổi có `cnf`. |
-| Mục 4, SR-02: không có secret dài hạn | Hệ thống vẫn có vài khóa sống lâu, xem danh sách dưới | Chỉ khẳng định cho chứng chỉ của các dịch vụ, và liệt kê ngoại lệ. |
-
-Các khóa sống lâu phải khai trong báo cáo:
-
-- Chứng chỉ TLS của Vault và khóa riêng của nó: sống 365 ngày, nằm trong Kubernetes Secret `vault-tls`.
-- Unseal key và root token của Vault: nằm trong file trên máy người dựng.
-- Khóa ký của IdP và STS: sẽ có khi làm D2, nằm trong Kubernetes Secret.
-
-**PDF có nhắc nhưng nhóm không làm**
-
-- Mật khẩu database động (AS3): ghi ngoài phạm vi.
-- Log chống sửa và chống chối bỏ (AS6): log hiện tại không có chữ ký, và audit log của Vault mất khi pod bị xóa. Không tuyên bố hai tính chất này.
-
-**Nhóm làm khác hoặc làm thêm**
-
-- Làm sáu track: A, B, C, E, F, H. Trong PDF, F (ủy quyền) là phần mở rộng. Lý do: mục 16 của đề, cột Cử nhân, yêu cầu một luồng ủy quyền.
-- Thêm Envoy cạnh mỗi app, PDF không nhắc tới. Báo cáo phải nói về rủi ro app tin header do Envoy ghi, và hai cách chặn: Envoy xóa header từ bên ngoài, app chỉ nghe `127.0.0.1`.
-
 ### Các mã dùng trong file này
 
 | Mã | Nghĩa |
 |---|---|
 | K1 đến K4, D1 đến D4 | Việc của Khoa và của Dũng. Trong file PDF thì K1 đến K3 lại là kẻ tấn công. |
 | G0 đến G5 | Các cổng nhóm tự đặt, qua lần lượt. Không phải "Track G" của đề. |
-| TS-01 đến TS-07 | Các bài thử. TS-01 đến TS-06 lấy từ đề xuất. |
+| TS-01 đến TS-07 | Các bài thử, giống mục 9 của đề xuất. |
 | T1 đến T7 | Các mối nguy |
 
 Tài liệu: [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html) đổi token, [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705.html) gắn token với chứng chỉ, [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) dạng access token, [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html) dùng JWT cho an toàn.
