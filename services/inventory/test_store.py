@@ -32,7 +32,7 @@ class FakeVault:
     def post(self, url, json, headers, timeout):
         """Replace httpx.post and answer like Vault: login, new DEK, or unwrap."""
         if not self.up:
-            raise httpx.ConnectError("tắt")
+            raise httpx.ConnectError("down")
         path = url.removeprefix(store.VAULT_URL)
         if path == "/auth/cert/login":
             self.logins += 1
@@ -58,7 +58,7 @@ class FakeVault:
 def vault(monkeypatch, tmp_path):
     """Give each test an empty database, no cached token and its own fake Vault."""
     fake = FakeVault()
-    monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "kho.db"))
+    monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "inventory.db"))
     monkeypatch.setattr(store, "_token", "")
     monkeypatch.setattr(store, "_token_expires", 0.0)
     monkeypatch.setattr(httpx, "post", fake.post)
@@ -76,7 +76,7 @@ def flip(blob, index):
     return blob[:index] + bytes([blob[index] ^ 1]) + blob[index + 1:]
 
 
-def test_ghi_roi_doc_lai(vault):
+def test_write_then_read(vault):
     """Records decrypt to what was written, and a missing SKU gives None."""
     store.seed()
     assert store.read("S01") == (7, {"kek_version": "v1", "vault_request_id": "r1"})
@@ -85,7 +85,7 @@ def test_ghi_roi_doc_lai(vault):
     assert vault.logins == 1  # the token is reused
 
 
-def test_nap_lai_khong_ghi_de():
+def test_seeding_again_overwrites_nothing():
     """Seeding again keeps a quantity that changed after the first seed."""
     store.seed()
     store.write("S01", 3)
@@ -93,7 +93,7 @@ def test_nap_lai_khong_ghi_de():
     assert store.read("S01")[0] == 3
 
 
-def test_moi_ban_ghi_mot_dek_va_mot_nonce():
+def test_every_write_uses_new_dek_and_nonce():
     """Writing the same value twice gives a new nonce, ciphertext and wrapped DEK."""
     store.write("S01", 7)
     before = sql("SELECT nonce, ciphertext, wrapped_dek FROM stock")[0]
@@ -104,7 +104,7 @@ def test_moi_ban_ghi_mot_dek_va_mot_nonce():
 
 
 @pytest.mark.parametrize("column, index", [("nonce", 0), ("ciphertext", 0), ("ciphertext", -2)])  # -2 is inside the tag
-def test_sua_mot_bit(column, index):
+def test_flipped_bit_is_detected(column, index):
     """One flipped bit in the nonce, ciphertext or tag is detected."""
     store.write("S01", 7)
     value = sql(f"SELECT {column} FROM stock")[0][0]
@@ -113,7 +113,7 @@ def test_sua_mot_bit(column, index):
         store.read("S01")
 
 
-def test_sua_dek_da_boc():
+def test_altered_wrapped_dek_is_detected():
     """Vault refuses to unwrap a DEK with one changed character."""
     store.write("S01", 7)
     wrapped = sql("SELECT wrapped_dek FROM stock")[0][0]
@@ -122,16 +122,16 @@ def test_sua_dek_da_boc():
         store.read("S01")
 
 
-def test_trao_nguyen_dong_giua_hai_ma_hang():
+def test_swapped_records_are_detected():
     """Moving the whole record of S02 to S01 is detected by the AAD."""
     store.seed()
-    sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'tam' ELSE sku END")
+    sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'temp' ELSE sku END")
     sql("UPDATE stock SET sku = 'S01' WHERE sku = 'S02'")
     with pytest.raises(store.IntegrityError):  # the DEK, nonce and tag are genuine, only the AAD is wrong
         store.read("S01")
 
 
-def test_vault_tat(vault):
+def test_vault_down(vault):
     """Without Vault the DEK cannot be unwrapped, so the record cannot be read."""
     store.seed()
     vault.up = False
@@ -139,15 +139,15 @@ def test_vault_tat(vault):
         store.read("S01")
 
 
-def test_token_bi_thu_hoi_thi_dang_nhap_lai_mot_lan(vault):
+def test_revoked_token_triggers_one_new_login(vault):
     """A token revoked before its time leads to one new login, and the read still succeeds."""
     store.seed()
-    vault.valid_token = "khác"
+    vault.valid_token = "other"
     assert store.read("S01")[0] == 7
     assert vault.logins == 2
 
 
-def test_dang_nhap_bi_tu_choi(monkeypatch):
+def test_refused_login(monkeypatch):
     """A refused login is reported as VaultUnavailable."""
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: httpx.Response(403))
     with pytest.raises(store.VaultUnavailable):

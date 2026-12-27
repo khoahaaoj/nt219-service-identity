@@ -20,9 +20,9 @@ context.check_hostname = False
 context.verify_mode = ssl.CERT_NONE  # an attacker does not care who the server is
 
 for name, connection in {
-    "tls-khong-chung-chi": http.client.HTTPSConnection("inventory", 8443, context=context, timeout=5),
-    "http-thuong": http.client.HTTPConnection("inventory", 8443, timeout=5),
-    "thang-cong-app": http.client.HTTPConnection(pod_ip, 8080, timeout=5),
+    "tls-without-certificate": http.client.HTTPSConnection("inventory", 8443, context=context, timeout=5),
+    "plain-http": http.client.HTTPConnection("inventory", 8443, timeout=5),
+    "direct-to-app-port": http.client.HTTPConnection(pod_ip, 8080, timeout=5),
 }.items():
     try:
         # Forged header: if the app port were reachable from outside, this would pass as Order

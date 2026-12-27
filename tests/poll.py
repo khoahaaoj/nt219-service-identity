@@ -23,7 +23,7 @@ while time.monotonic() - start < seconds:
     except OSError as error:
         status = repr(error)
     if status != last:  # print changes only, not every call
-        print(f"+{time.monotonic() - start:.1f}s lượt {n}: {status}", flush=True)
+        print(f"+{time.monotonic() - start:.1f}s call {n}: {status}", flush=True)
         last = status
     time.sleep(0.1)
-print(f"tổng {n} lượt")
+print(f"{n} calls in total")

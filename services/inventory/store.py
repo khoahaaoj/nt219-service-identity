@@ -100,7 +100,7 @@ def _transit(operation: str, body: dict) -> dict:
     if reply.status_code == 403:  # token revoked early: log in again exactly once
         reply = _post(f"transit/{operation}/{KEK}", body, _login())
     if reply.status_code == 400:  # Transit answers 400 when the wrapped DEK does not verify
-        raise IntegrityError("Vault từ chối DEK đã bọc")
+        raise IntegrityError("Vault rejected the wrapped DEK")
     if reply.status_code != 200:
         raise VaultUnavailable(f"{operation} {reply.status_code}")
     return reply.json()
@@ -186,7 +186,7 @@ def seed() -> None:
         existing = {sku for (sku,) in connection.execute("SELECT sku FROM stock")}
     for sku in STOCK.keys() - existing:
         write(sku, STOCK[sku])
-        print(f"đã mã hóa {sku}")
+        print(f"encrypted {sku}")
 
 
 if __name__ == "__main__":

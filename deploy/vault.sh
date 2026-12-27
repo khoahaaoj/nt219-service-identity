@@ -32,19 +32,19 @@ status() { v exec vault-0 -- vault status -format=json 2>/dev/null || true; }
 # is <field>: succeed if a boolean field of the status JSON on stdin is true
 is() { python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 for _ in $(seq 30); do state=$(status); [ -n "$state" ] && break; sleep 1; done
-[ -n "$state" ] || { echo "Vault không trả lời"; exit 1; }
+[ -n "$state" ] || { echo "Vault does not answer"; exit 1; }
 
 if ! is initialized <<<"$state"; then
   # Never overwrite an existing key file: it may be the only copy for another cluster
-  [ ! -e "$VAULT_INIT" ] || { echo "Vault trống nhưng $VAULT_INIT đã có, có thể thuộc cụm khác. Hãy tự dời tệp đó đi rồi chạy lại."; exit 1; }
+  [ ! -e "$VAULT_INIT" ] || { echo "Vault is empty but $VAULT_INIT already exists and may belong to another cluster. Move that file away yourself, then run this again."; exit 1; }
   mkdir -p "$(dirname "$VAULT_INIT")"
   # shortcut: one unseal key held by one person. Production needs Shamir shares or a KMS/HSM.
-  v exec vault-0 -- vault operator init -key-shares=1 -key-threshold=1 -format=json > "$VAULT_INIT.moi"
+  v exec vault-0 -- vault operator init -key-shares=1 -key-threshold=1 -format=json > "$VAULT_INIT.new"
   # Written to a temporary name first, so a failed init never leaves a broken key file
-  mv "$VAULT_INIT.moi" "$VAULT_INIT"
-  echo "Đã khởi tạo Vault, khóa lưu ở $VAULT_INIT"
+  mv "$VAULT_INIT.new" "$VAULT_INIT"
+  echo "Vault initialized, keys saved in $VAULT_INIT"
 fi
-[ -r "$VAULT_INIT" ] || { echo "Vault đã khởi tạo nhưng không thấy $VAULT_INIT"; exit 1; }
+[ -r "$VAULT_INIT" ] || { echo "Vault is already initialized but $VAULT_INIT is missing"; exit 1; }
 # secret unseal|root: print one secret from the key file. Use it in a pipe only.
 secret() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["root_token"] if sys.argv[2]=="root" else d["unseal_keys_b64"][0])' "$VAULT_INIT" "$1"; }
 
@@ -60,10 +60,10 @@ as_root 'sh -s' < deploy/vault/setup.sh
 
 # Only Inventory's SVID, signed by the SPIRE CA, can log in
 $KUBECTL -n spire get configmap spire-bundle -o jsonpath='{.data.bundle\.crt}' > "$tmp/bundle.crt"
-grep -q "BEGIN CERTIFICATE" "$tmp/bundle.crt" || { echo "Trust bundle của SPIRE đang trống"; exit 1; }
+grep -q "BEGIN CERTIFICATE" "$tmp/bundle.crt" || { echo "The SPIRE trust bundle is empty"; exit 1; }
 as_root 'vault write auth/cert/certs/inventory certificate=- allowed_uri_sans=spiffe://shop.test/inventory \
   token_policies=inventory token_no_default_policy=true token_ttl=15m token_max_ttl=1h' < "$tmp/bundle.crt"
-echo "Vault tin $(grep -c "BEGIN CERTIFICATE" "$tmp/bundle.crt") CA của SPIRE"
+echo "SPIRE CAs trusted by Vault: $(grep -c "BEGIN CERTIFICATE" "$tmp/bundle.crt")"
 
 # Inventory's Envoy needs this CA to verify Vault's server certificate
 v get secret vault-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > "$tmp/ca.crt"

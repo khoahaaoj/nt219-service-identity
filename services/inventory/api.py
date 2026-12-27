@@ -27,7 +27,7 @@ from xfcc import caller_from_xfcc
 # An unknown value stops the service at startup, so a typo never runs in an unintended mode.
 AUTH_MODE = os.environ["AUTH_MODE"]
 if AUTH_MODE not in ("baseline", "service"):
-    raise RuntimeError(f"AUTH_MODE không hỗ trợ: {AUTH_MODE!r}")
+    raise RuntimeError(f"unsupported AUTH_MODE: {AUTH_MODE!r}")
 
 # The API docs pages are off: they would list the endpoints to callers that were never checked
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)

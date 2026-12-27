@@ -6,7 +6,7 @@
 #   3. When OPA dies, Order is refused too (fail closed), and it works again once OPA is back.
 #
 # Usage: tests/ts03.sh    (after deploy/up.sh)
-# Output: evidence/ts03/<run>.txt and <run>-opa-chet.jsonl
+# Output: evidence/ts03/<run>.txt and <run>-opa-down.jsonl
 cd "$(dirname "$0")/.."
 source tests/lib.sh
 start_evidence ts03
@@ -32,17 +32,17 @@ show() {
   echo "app:   $app"
   opa=$(k logs "$inventory" -c opa --since=10m | grep -F "\"decision_id\":\"$(field decision_id <<<"$app")\"" || true)
   echo "opa:   $opa"
-  check "$2, mã HTTP" "$3 *" "$result"
-  check "$2, app thấy bên gọi" "$5" "$(field caller <<<"$app")"
-  check "$2, Envoy thấy mTLS TLS 1.3" "TLSv1.3 $5" "$(field tls <<<"$envoy") $(field peer_uri <<<"$envoy")"
-  check "$2, OPA quyết định" "$([ "$3" = 200 ] && echo True || echo False) $5" "$(field result <<<"$opa") $(field input.caller <<<"$opa")"
+  check "$2, HTTP status" "$3 *" "$result"
+  check "$2, caller seen by the app" "$5" "$(field caller <<<"$app")"
+  check "$2, mTLS with TLS 1.3 seen by Envoy" "TLSv1.3 $5" "$(field tls <<<"$envoy") $(field peer_uri <<<"$envoy")"
+  check "$2, OPA decision" "$([ "$3" = 200 ] && echo True || echo False) $5" "$(field result <<<"$opa") $(field input.caller <<<"$opa")"
 }
-echo; echo "== 1. Quyền theo dịch vụ"
-show "$order" order-doc-s01 200 S01 spiffe://shop.test/order
-show "$billing" billing-doc-s01 403 S01 spiffe://shop.test/billing
-show "$order" order-doc-s02 403 S02 spiffe://shop.test/order
+echo; echo "== 1. Permissions per service"
+show "$order" order-reads-s01 200 S01 spiffe://shop.test/order
+show "$billing" billing-reads-s01 403 S01 spiffe://shop.test/billing
+show "$order" order-reads-s02 403 S02 spiffe://shop.test/order
 
-echo; echo "== 2. Billing bị chiếm: SVID thật, Envoy cố chuyển tiếp XFCC giả ghi tên Order"
+echo; echo "== 2. Compromised Billing: real SVID, its Envoy forwards a forged XFCC header naming Order"
 # By default Envoy drops an XFCC header coming from its app; this setting makes Billing's Envoy forward it
 sed 's/stat_prefix: outbound/stat_prefix: outbound\n                forward_client_cert_details: ALWAYS_FORWARD_ONLY/' deploy/envoy/outbound.yaml |
   k create configmap envoy-evil --from-file=outbound.yaml=/dev/stdin --dry-run=client -o yaml | k apply -f -
@@ -51,9 +51,9 @@ sed -e 's/name: billing$/name: billing-evil/' -e 's/app: billing /app: billing-e
     -e 's/configMap: { name: envoy }/configMap: { name: envoy-evil }/' deploy/shop/billing.yaml | k apply -f -
 k rollout status deployment/billing-evil --timeout=120s
 sleep 5
-show "$(first_pod billing-evil)" billing-gia-order 403 S01 spiffe://shop.test/billing "$FAKE"
+show "$(first_pod billing-evil)" billing-as-order 403 S01 spiffe://shop.test/billing "$FAKE"
 
-echo; echo "== 3. OPA chết giữa chừng: Order cũng phải bị từ chối"
+echo; echo "== 3. OPA dies: Order must be refused too"
 k exec -i "$order" -c app -- python - "$INVENTORY/S01" "$RUN-poll" 15 < tests/poll.py &
 poll=$!    # Order keeps calling in the background while OPA is killed
 sleep 3
@@ -62,22 +62,22 @@ opa_id=$(k get pod "$inventory" -o jsonpath='{.status.containerStatuses[?(@.name
 $CTR -n k8s.io tasks kill -s SIGKILL "${opa_id#containerd://}"
 wait "$poll"
 sleep 1
-k logs "$inventory" -c app --since=2m | grep -F "$RUN-poll-" > "evidence/ts03/$RUN-opa-chet.jsonl"
-summary=$(python3 - "evidence/ts03/$RUN-opa-chet.jsonl" <<'P'
+k logs "$inventory" -c app --since=2m | grep -F "$RUN-poll-" > "evidence/ts03/$RUN-opa-down.jsonl"
+summary=$(python3 - "evidence/ts03/$RUN-opa-down.jsonl" <<'P'
 import collections, json, sys
 rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
 for (status, reason), count in collections.Counter((r["status"], r["reason"]) for r in rows).items():
     print(f"{status} {reason}: {count}")
-print("200 không có decision_id:", sum(r["status"] == 200 and not r["decision_id"] for r in rows))
+print("200 without decision_id:", sum(r["status"] == 200 and not r["decision_id"] for r in rows))
 P
 )
 echo "$summary"
-check "có lượt bị từ chối vì OPA chết" '403 opa_unavailable: *' "$(grep opa_unavailable <<<"$summary")"
-check "không lượt nào cho qua khi thiếu quyết định" '200 không có decision_id: 0' "$(tail -1 <<<"$summary")"
+check "some calls refused because OPA is down" '403 opa_unavailable: *' "$(grep opa_unavailable <<<"$summary")"
+check "no call allowed without a decision" '200 without decision_id: 0' "$(tail -1 <<<"$summary")"
 # A dead OPA makes the pod NotReady and the Service drops Inventory, so new connections hang and then get 503. Still a refusal.
-echo "Lượt không tới được Inventory (Envoy bên gọi trả lỗi):"
-k logs "$order" -c envoy --since=2m | grep -F "$RUN-poll-" | grep -E '"status":5' || echo "không có"
+echo "Calls that never reached Inventory (error returned by the caller's Envoy):"
+k logs "$order" -c envoy --since=2m | grep -F "$RUN-poll-" | grep -E '"status":5' || echo "none"
 wait_ready "$order"
-echo "OPA sống lại, Order đọc được S01."
+echo "OPA is back and Order can read S01."
 k get pod "$inventory"
 finish

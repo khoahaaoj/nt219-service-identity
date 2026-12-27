@@ -27,14 +27,14 @@ def reply(status=200, **kwargs):
         (reply(json=None), (False, None)),
     ],
 )
-def test_opa_tra_loi(monkeypatch, answer, expected):
+def test_opa_replies(monkeypatch, answer, expected):
     """Only a boolean true with a decision ID grants access; every other reply is a denial."""
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: answer)
     assert authorize(ORDER, "read", "S01") == expected
 
 
-@pytest.mark.parametrize("error", [httpx.ConnectError("tắt"), httpx.ReadTimeout("chậm")])
-def test_khong_goi_duoc_opa(monkeypatch, error):
+@pytest.mark.parametrize("error", [httpx.ConnectError("down"), httpx.ReadTimeout("slow")])
+def test_unreachable_opa_means_denied(monkeypatch, error):
     """An OPA that is down or too slow means a denial, not an exception."""
 
     def fail(*args, **kwargs):
@@ -45,7 +45,7 @@ def test_khong_goi_duoc_opa(monkeypatch, error):
     assert authorize(ORDER, "read", "S01") == (False, None)
 
 
-def test_gui_dung_input_va_co_timeout(monkeypatch):
+def test_sends_expected_input_with_timeout(monkeypatch):
     """OPA receives exactly the three input fields the policy reads, with a short timeout."""
     sent = {}
 

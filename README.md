@@ -39,7 +39,7 @@ deploy/up.sh
 
 Xong sẽ thấy `order` 2/2, `billing` 2/2, `inventory` 3/3, đều `Running`.
 
-Chạy các bài thử. Mỗi bài gần cuối phải có dòng `KẾT QUẢ: ĐẠT`, và tự lưu kết quả vào `evidence/`.
+Chạy các bài thử. Mỗi bài gần cuối phải có dòng `RESULT: PASS`, và tự lưu kết quả vào `evidence/`.
 
 | Lệnh | Thử cái gì |
 |---|---|

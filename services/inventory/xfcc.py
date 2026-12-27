@@ -23,12 +23,12 @@ def caller_from_xfcc(values: list[str]) -> tuple[str, str]:
     """
     # A comma separates the hops of a proxy chain. Our Envoy always writes a single hop.
     if len(values) != 1 or "," in values[0]:
-        raise ValueError(f"cần đúng một phần tử XFCC, nhận {values}")
+        raise ValueError(f"expected exactly one XFCC element, got {values}")
     pairs = [part.partition("=") for part in values[0].split(";")]
     uris = [value for key, _, value in pairs if key == "URI"]
     hashes = [value for key, _, value in pairs if key == "Hash"]
     # Exactly one of each. The trailing "/" stops names such as spiffe://shop.test.evil/order.
     if len(uris) != 1 or len(hashes) != 1 or not uris[0].startswith("spiffe://shop.test/"):
-        raise ValueError(f"XFCC thiếu URI hoặc Hash hợp lệ: {values[0]}")
+        raise ValueError(f"XFCC has no valid URI or Hash: {values[0]}")
     digest = bytes.fromhex(hashes[0])  # Envoy writes hex; invalid hex raises ValueError as well
     return uris[0], base64.urlsafe_b64encode(digest).rstrip(b"=").decode()

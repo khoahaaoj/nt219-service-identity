@@ -25,31 +25,31 @@ show_calls() {
     sleep 1
     log=$(log_of envoy "$id")
     printf '%-26s ip=%-12s %s serial=%s\n' "$name" "$ip" "$(field peer_uri <<<"$log")" "$(field peer_serial <<<"$log")"
-    check "$name đọc S01" '200 *"quantity":7*' "$result"
-    check "$name đúng IP nguồn" "$ip" "$(field peer_ip <<<"$log")"
-    check "$name đúng danh tính" spiffe://shop.test/order "$(field peer_uri <<<"$log")"
+    check "$name reads S01" '200 *"quantity":7*' "$result"
+    check "$name source IP" "$ip" "$(field peer_ip <<<"$log")"
+    check "$name identity" spiffe://shop.test/order "$(field peer_uri <<<"$log")"
     field peer_serial <<<"$log" >> "$serials"
   done < <(pods order)
 }
 
-echo; echo "== 1. Ba bản Order, ba IP"
+echo; echo "== 1. Three Order replicas, three IPs"
 serials=$(mktemp)
 k scale deployment/order --replicas=3
 k rollout status deployment/order --timeout=120s
-show_calls ba-ban
-echo "Số serial SVID khác nhau của ba bản Order cùng node: $(sort -u "$serials" | wc -l) (1 là dùng chung chứng chỉ)"
+show_calls three-pods
+echo "Distinct SVID serials across the three Order pods on this node: $(sort -u "$serials" | wc -l) (1 means they share one certificate)"
 
-echo; echo "== 2. Xóa hết pod Order, pod mới có tên và IP mới"
+echo; echo "== 2. Order pod deleted, the new one has a new name and IP"
 k scale deployment/order --replicas=1
 old=$(pods order)
 k delete pod -l app=order
 k rollout status deployment/order --timeout=120s
 new=$(pods order)
-echo "trước: $(tr '\n' ' ' <<<"$old")"; echo "sau:   $new"
-check "pod Order đã đổi" khác "$([ "$old" = "$new" ] && echo giống || echo khác)"
-show_calls pod-moi
+echo "before: $(tr '\n' ' ' <<<"$old")"; echo "after:  $new"
+check "Order pod was replaced" different "$([ "$old" = "$new" ] && echo same || echo different)"
+show_calls new-pod
 
-echo; echo "== 3. Pod không có entry trong SPIRE"
+echo; echo "== 3. A pod without a SPIRE entry"
 # Same pod as Order, but with the default ServiceAccount, which no SPIRE entry matches
 sed -e 's/name: order$/name: stranger/' -e 's/app: order /app: stranger /' \
     -e 's/serviceAccountName: order/serviceAccountName: default/' deploy/shop/order.yaml | k apply -f -
@@ -57,16 +57,16 @@ k rollout status deployment/stranger --timeout=120s
 sleep 5
 stranger=$(first_pod stranger)
 result=$(call "$stranger" "$INVENTORY/S01" "$RUN-stranger")
-check "qua Envoy của mình, không xin được SVID" '@(ERR*|503*)' "$result"
+check "through its own Envoy, no SVID issued" '@(ERR*|503*)' "$result"
 inventory_ip=$(pods inventory | cut -d' ' -f2)
 direct=$(k exec -i "$stranger" -c app -- python - "$inventory_ip" < tests/no_svid.py)
 echo "$direct"
-check "gọi thẳng theo ba đường, số đường bị chặn" 3 "$(grep -c BLOCKED <<<"$direct")"
+check "three direct attempts, number blocked" 3 "$(grep -c BLOCKED <<<"$direct")"
 sleep 1
-echo "Envoy của Inventory ghi:"
+echo "Logged by Inventory's Envoy:"
 k logs "$(first_pod inventory)" -c envoy --since=30s | grep '"log":"connection"' | grep -v '"tls_error":\(null\|"-"\)' || true
 
-echo; echo "== 4. Billing có SVID hợp lệ nhưng không phải Order"
+echo; echo "== 4. Billing has a valid SVID but is not Order"
 billing=$(first_pod billing)
-check "Billing đọc S01" '403 *' "$(call "$billing" "$INVENTORY/S01" "$RUN-billing")"
+check "Billing reads S01" '403 *' "$(call "$billing" "$INVENTORY/S01" "$RUN-billing")"
 finish

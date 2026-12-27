@@ -12,7 +12,7 @@ KUBECTL=${KUBECTL:-sudo k3s kubectl}
 CTR=${CTR:-sudo k3s ctr}
 export KUBECTL
 
-echo "== Build và nạp image"
+echo "== Build and import images"
 for dir in services/*/; do
   [ -f "$dir/Dockerfile" ] || continue
   image="shop-$(basename "$dir"):dev"
@@ -49,7 +49,7 @@ echo "== Vault"
 $KUBECTL apply -f deploy/shop/base.yaml
 deploy/vault.sh
 
-echo "== Dịch vụ"
+echo "== Services"
 # configmap <name> <options>: create a ConfigMap, or replace it if it exists
 configmap() { $KUBECTL -n shop create configmap "$@" --dry-run=client -o yaml | $KUBECTL apply -f -; }
 configmap envoy --from-file=deploy/envoy/

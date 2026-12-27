@@ -48,15 +48,15 @@ elif command == "restore":
         os.replace(BACKUP, store.DB_PATH)
 elif command == "show":
     for sku, nonce, ciphertext, wrapped in sql("SELECT sku, nonce, ciphertext, wrapped_dek FROM stock ORDER BY sku"):
-        print(f"{sku} nonce={nonce.hex()} ({len(nonce)} byte) bản_mã+tag={ciphertext.hex()} dek_đã_bọc={wrapped[:24]}...")
+        print(f"{sku} nonce={nonce.hex()} ({len(nonce)} bytes) ciphertext+tag={ciphertext.hex()} wrapped_dek={wrapped[:24]}...")
 elif command == "flip-ciphertext":
     sql("UPDATE stock SET ciphertext = ? WHERE sku = 'S01'", flip(sql("SELECT ciphertext FROM stock WHERE sku = 'S01'")[0][0]))
 elif command == "flip-dek":  # character 20 is past the "vault:v1:" prefix
     wrapped = sql("SELECT wrapped_dek FROM stock WHERE sku = 'S01'")[0][0]
     sql("UPDATE stock SET wrapped_dek = ? WHERE sku = 'S01'", wrapped[:20] + ("A" if wrapped[20] != "A" else "B") + wrapped[21:])
 elif command == "swap":  # sku is the primary key, so go through temporary names
-    sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'S02' ELSE 'S01' END || '-tam' WHERE sku IN ('S01', 'S02')")
-    sql("UPDATE stock SET sku = substr(sku, 1, 3) WHERE sku LIKE '%-tam'")
+    sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'S02' ELSE 'S01' END || '-tmp' WHERE sku IN ('S01', 'S02')")
+    sql("UPDATE stock SET sku = substr(sku, 1, 3) WHERE sku LIKE '%-tmp'")
 elif command == "read-s01-as-s02":  # control for the swap case: with the AAD set back to S02 it decrypts
     real_aad = store._aad
     store._aad = lambda sku: real_aad("S02")

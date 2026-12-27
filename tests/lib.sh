@@ -23,7 +23,7 @@ field() {
   python3 -c '
 import functools, json, sys
 line = sys.stdin.readline()
-print(functools.reduce(lambda value, key: (value or {}).get(key), sys.argv[1].split("."), json.loads(line)) if line.strip() else "KHÔNG CÓ LOG")' "$1"
+print(functools.reduce(lambda value, key: (value or {}).get(key), sys.argv[1].split("."), json.loads(line)) if line.strip() else "NO LOG")' "$1"
 }
 # log_of <container> <request id>: Inventory's log line for this exact request, from "app" or "envoy"
 log_of() { k logs "$(first_pod inventory)" -c "$1" --since=10m | grep -E "\"request_id\": ?\"$2\"" || true; }
@@ -33,12 +33,12 @@ wait_ready() {
     case $(call "$1" "$INVENTORY/S01" "$RUN-wait") in 200*) return;; esac
     sleep 1
   done
-  echo "Pod $1 không gọi được Inventory sau 60 lần"; exit 1
+  echo "Pod $1 could not reach Inventory after 60 tries"; exit 1
 }
 # check <description> <expected pattern> <actual value>: print the result and remember a failure
 check() {
   # $2 is unquoted on purpose, so it works as a pattern such as '200 *'
-  if [[ $3 == $2 ]]; then echo "ĐẠT   $1: $3"; else echo "HỎNG  $1: cần [$2], nhận [$3]"; failed=1; fi
+  if [[ $3 == $2 ]]; then echo "PASS  $1: $3"; else echo "FAIL  $1: expected [$2], got [$3]"; failed=1; fi
 }
 # start_evidence <TS id>: copy all output to evidence/<TS id>/<run>.txt, starting with the commit,
 # the policy hash and the images, so a log can be traced to the exact version that was tested
@@ -46,9 +46,9 @@ start_evidence() {
   mkdir -p "evidence/$1"
   exec > >(tee "evidence/$1/$RUN.txt") 2>&1
   echo "# $1, $(date --iso-8601=seconds)"
-  echo "commit $(git rev-parse --short HEAD)$([ -z "$(git status --porcelain -- services policies deploy tests)" ] || echo ' (có sửa đổi chưa commit)')"
+  echo "commit $(git rev-parse --short HEAD)$([ -z "$(git status --porcelain -- services policies deploy tests)" ] || echo ' (with uncommitted changes)')"
   echo "policy.rego sha256 $(sha256sum policies/policy.rego | cut -c1-16)"
   k get pod "$(first_pod inventory)" -o jsonpath='{range .spec.containers[*]}{.name}={.image}{"\n"}{end}'
 }
 # Print the overall result; the exit code is 1 if any check failed
-finish() { echo; if [ "$failed" = 0 ]; then echo "KẾT QUẢ: ĐẠT"; else echo "KẾT QUẢ: HỎNG"; fi; exit "$failed"; }
+finish() { echo; if [ "$failed" = 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; fi; exit "$failed"; }

@@ -30,6 +30,6 @@ token = ""
 for role in ({"name": "inventory"}, {}):
     status, reply = post("auth/cert/login", role)
     token = token or reply.get("auth", {}).get("client_token", "")
-    print("login", role.get("name", "(không ghi role)"), status, reply.get("errors", "được cấp token"))
+    print("login", role.get("name", "(no role named)"), status, reply.get("errors", "token issued"))
 status, reply = post("transit/decrypt/inventory-kek", {"ciphertext": sys.argv[1]}, token)
-print("unwrap", status, reply.get("errors", "mở được DEK"))
+print("unwrap", status, reply.get("errors", "DEK unwrapped"))
