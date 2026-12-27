@@ -9,13 +9,14 @@ import httpx
 OPA_URL = "http://127.0.0.1:8181/v1/data/inventory/allow"
 
 
-def authorize(caller: str, action: str, resource: str) -> tuple[bool, str | None]:
+def authorize(caller: str, action: str, resource: str, user: dict | None = None) -> tuple[bool, str | None]:
     """Ask OPA whether a caller may perform an action on a resource.
 
     Args:
         caller: SPIFFE ID of the calling service, taken from its verified certificate.
         action: Requested action, for example "read".
         resource: Requested resource, here a SKU.
+        user: "subject" and "scope" from a verified delegation token, or None if the mode uses no token.
 
     Returns:
         A pair (allowed, decision_id). The decision ID matches one line of OPA's decision
@@ -24,7 +25,7 @@ def authorize(caller: str, action: str, resource: str) -> tuple[bool, str | None
     try:
         reply = httpx.post(
             OPA_URL,
-            json={"input": {"caller": caller, "action": action, "resource": resource}},
+            json={"input": {"caller": caller, "action": action, "resource": resource, **(user or {})}},
             timeout=0.5,  # a stuck OPA must not hold the request
         )
         reply.raise_for_status()

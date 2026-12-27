@@ -45,8 +45,9 @@ def test_unreachable_opa_means_denied(monkeypatch, error):
     assert authorize(ORDER, "read", "S01") == (False, None)
 
 
-def test_sends_expected_input_with_timeout(monkeypatch):
-    """OPA receives exactly the three input fields the policy reads, with a short timeout."""
+@pytest.mark.parametrize("user", [None, {"subject": "user:an", "scope": "inventory:read"}])
+def test_sends_expected_input_with_timeout(monkeypatch, user):
+    """OPA receives exactly the input fields the policy reads, with a short timeout."""
     sent = {}
 
     def fake_post(url, **kwargs):
@@ -55,6 +56,6 @@ def test_sends_expected_input_with_timeout(monkeypatch):
         return reply(json={"result": True, "decision_id": "d1"})
 
     monkeypatch.setattr(httpx, "post", fake_post)
-    authorize(ORDER, "read", "S01")
-    assert sent["json"] == {"input": {"caller": ORDER, "action": "read", "resource": "S01"}}
+    authorize(ORDER, "read", "S01", user)
+    assert sent["json"] == {"input": {"caller": ORDER, "action": "read", "resource": "S01", **(user or {})}}
     assert sent["timeout"] <= 1

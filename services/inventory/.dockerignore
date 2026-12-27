@@ -3,5 +3,6 @@
 !requirements.txt
 !api.py
 !authorize.py
+!delegation.py
 !store.py
 !xfcc.py

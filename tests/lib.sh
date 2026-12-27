@@ -18,6 +18,12 @@ pods() { k get pod -l "app=$1" -o go-template='{{range .items}}{{if and (not .me
 first_pod() { pods "$1" | head -1 | cut -d' ' -f1; }
 # call <pod> <url> <request id> [header]...: GET from inside the pod, prints "<status> <body>"
 call() { local pod=$1; shift; k exec -i "$pod" -c app -- python - "$@" < tests/call.py; }
+# call_with_token <pod> <url> <request id> <token>: like call, with a bearer token. The token travels on stdin,
+# so it appears in neither the process list nor sudo's log. An empty token sends no header.
+call_with_token() {
+  { [ -z "$4" ] || echo "import sys; sys.argv.append('Authorization:Bearer $4')"; cat tests/call.py; } |
+    k exec -i "$1" -c app -- python - "$2" "$3"
+}
 # field <name>: read one field from the first JSON line on stdin; "input.caller" is a nested field
 field() {
   python3 -c '

@@ -4,7 +4,7 @@ WORKDIR /app
 # Dependencies first, so a code change does not reinstall them
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY api.py authorize.py store.py xfcc.py ./
+COPY api.py authorize.py delegation.py store.py xfcc.py ./
 # Not root
 USER 1000
 # Listen on 127.0.0.1 only: the app trusts the XFCC header, so only Envoy in the same pod may call it

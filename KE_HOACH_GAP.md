@@ -61,7 +61,7 @@ Nhóm dựng một bản không bảo vệ trước (gọi là bản đối ch�
 | T4 | Dịch vụ khác dùng khóa của kho, hoặc ai đó sửa dữ liệu | Vault và AES-256-GCM | TS-04 | Đạt |
 | T5 | Đã thu hồi mà vẫn vào được | Chứng chỉ sống ngắn, thêm luật OPA chặn ngay | TS-05 | Chưa (K4) |
 | T6 | Trộm chứng chỉ hoặc token rồi dùng ở chỗ khác | mTLS bắt chứng minh có khóa riêng, token gắn với một chứng chỉ | TS-06 | Chưa (D3) |
-| T7 | Order dùng nhiều quyền hơn người dùng có | Đổi token để thu hẹp quyền | TS-07 | Chưa (K3, D2, D3) |
+| T7 | Order dùng nhiều quyền hơn người dùng có | Đổi token để thu hẹp quyền | TS-07 | Phía Inventory đạt (K3). Chờ STS (D2, D3) |
 
 T1 đến T7 là bảy mối nguy ở mục 3 của đề xuất.
 
@@ -109,7 +109,7 @@ OPA cho phép xong mới giải mã. Billing dừng ở bước 4 nên không đ
 
 ## 3. Đang ở đâu
 
-Tính đến 27/12. Mỗi cổng chỉ được coi là đạt khi có log chạy thật trên cụm, nằm trong `evidence/`.
+Tính đến 28/12. Mỗi cổng chỉ được coi là đạt khi có log chạy thật trên cụm, nằm trong `evidence/`.
 
 | Cổng | Câu hỏi | Hiện tại |
 |---|---|---|
@@ -117,7 +117,7 @@ Tính đến 27/12. Mỗi cổng chỉ được coi là đạt khi có log chạ
 | G1 | Người không có quyền có bị từ chối không? | **Đạt** |
 | G2 | Kho có được mã hóa, khóa nằm trong Vault không? | **Đạt** |
 | G3 | Cấp, đổi, thu hồi chứng chỉ mất bao lâu? | Chưa làm |
-| G4 | Inventory có phân biệt được An, Bình, Chi không? | Chưa làm |
+| G4 | Inventory có phân biệt được An, Bình, Chi không? | Phía Inventory xong, thử bằng token tự ký. Đạt khi chạy với STS thật (TS-06, TS-07). |
 | G5 | Chạy nhanh chậm ra sao, báo cáo xong chưa? | Chưa làm |
 
 Code đã nằm trên `main`: G0 và G1 ở [PR 1](https://github.com/khoahaaoj/nt219-service-identity/pull/1), G2 ở [PR 2](https://github.com/khoahaaoj/nt219-service-identity/pull/2).
@@ -182,10 +182,22 @@ Muốn đổi gì ở mục này thì báo người kia trước.
 |---|---|---|
 | `baseline` | Không kiểm gì, chỉ để so sánh | Có rồi |
 | `service` | Chứng chỉ và OPA | Có rồi |
-| `bearer` | Thêm token của người dùng | K3 |
-| `cnf` | Thêm: token phải đúng là của chứng chỉ đang gọi. **Bản cuối** | K3 |
+| `bearer` | Thêm token của người dùng | Có rồi, chờ STS |
+| `cnf` | Thêm: token phải đúng là của chứng chỉ đang gọi. **Bản cuối** | Có rồi, chờ STS |
 
-Thiếu biến này thì app không chịu khởi động.
+Thiếu biến này thì app không chịu khởi động. Trên cụm đang để `service`. Có STS thật (D2) thì đổi thành `bearer`, rồi `cnf`, ở `deploy/shop/inventory.yaml`.
+
+### Token gửi cho Inventory
+
+Áp dụng cho `bearer` và `cnf`. Code ở `services/inventory/delegation.py`.
+
+| Món | Giá trị |
+|---|---|
+| Khóa công khai của STS | ConfigMap `sts-jwks`, tệp `jwks.json`, khóa nào cũng phải có `kid`. Đổi khóa thì khởi động lại pod Inventory. |
+| Header của token | `typ` là `at+jwt`, `alg` là `ES256`, có `kid` |
+| Claim bắt buộc | `iss`, `sub`, `aud`, `client_id`, `act.sub`, `scope`, `iat`, `exp`, `jti`. Chế độ `cnf` cần thêm `cnf.x5t#S256`. |
+| Token sai | 401, thân là `{"detail":"invalid_token"}`. Lý do cụ thể chỉ nằm trong log, ở trường `token_error`. |
+| Không rõ ai gọi | 401, thân là `{"detail":"Unknown caller"}`. Order chỉ đổi token lại khi gặp `invalid_token`. |
 
 ### Người dùng thử
 
@@ -351,14 +363,16 @@ Viết report/truy_vet.md: T1 đến T7, SR, CR, cơ chế, TS, kết quả, đ�
 
 Log nằm ở `evidence/ts01/`, `evidence/ts03/` và `evidence/ts04/`.
 
-### K3. Kiểm token ở Inventory
+### K3. Kiểm token ở Inventory. Xong ngày 28/12
 
 **Mục tiêu:** Inventory chỉ nhận token khi qua hết mọi bước kiểm, và không bao giờ quay về dùng quyền riêng của Order.
 
 **Xong khi**
 
-- [ ] Các trường hợp sau đều nhận 401: sai loại token, `alg` none, HS256, sai chữ ký, sai nơi cấp, sai nơi nhận, hết hạn, thiếu scope, token của bên gọi khác, thiếu hoặc sai `cnf`.
-- [ ] OPA xét thêm người dùng và scope.
+- [x] Các trường hợp sau đều nhận 401: sai loại token, `alg` none, HS256, sai chữ ký, sai nơi cấp, sai nơi nhận, hết hạn, thiếu scope, token của bên gọi khác, thiếu hoặc sai `cnf`.
+- [x] OPA xét thêm người dùng và scope.
+
+`tests/token_check.sh` chạy trên cụm: 28 đạt, 0 hỏng, log ở `evidence/token_check/`. Token trong bài này do script tự ký bằng khóa tạm, chưa phải từ STS thật.
 
 <details>
 <summary><b>Prompt</b></summary>

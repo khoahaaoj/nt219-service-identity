@@ -1,15 +1,23 @@
 """HTTP API of the Inventory service.
 
-In service mode, every read goes through three steps, in this order:
+Except in baseline mode, every read goes through three steps, in this order:
 
 1. Identify the caller from the XFCC header written by Envoy (401 if unknown).
 2. Ask OPA whether this caller may read the SKU (403 if not).
 3. Decrypt the quantity with a data key that Vault unwraps (503 or 500 on failure).
 
+The "bearer" and "cnf" modes verify the user's delegation token between steps 1 and 2 (401 if
+invalid), and OPA then decides about the user as well.
+
 Each request prints exactly one JSON log line, whether it succeeds or not.
 
 Environment:
-    AUTH_MODE: "service" for mTLS identity and OPA, "baseline" for no checks and no encryption.
+    AUTH_MODE: What to check. Each mode adds to the one before it.
+        "baseline": nothing, and no encryption.
+        "service": mTLS identity and OPA.
+        "bearer": also the delegation token.
+        "cnf": also that the token belongs to the caller's certificate.
+    STS_JWKS: Path to the public keys of the STS, read only in "bearer" and "cnf" mode.
 """
 
 import json
@@ -21,29 +29,33 @@ from fastapi import FastAPI, HTTPException, Request
 
 import store
 from authorize import authorize
+from delegation import InvalidToken, load_keys, verify_delegated_token
 from xfcc import caller_from_xfcc
 
-# "baseline" trusts the internal network and exists only for comparison.
+# "baseline" trusts the internal network. It, "service" and "bearer" exist for comparison; "cnf" is the full design.
 # An unknown value stops the service at startup, so a typo never runs in an unintended mode.
 AUTH_MODE = os.environ["AUTH_MODE"]
-if AUTH_MODE not in ("baseline", "service"):
+if AUTH_MODE not in ("baseline", "service", "bearer", "cnf"):
     raise RuntimeError(f"unsupported AUTH_MODE: {AUTH_MODE!r}")
+# Without the keys the service does not start, because it could not verify any token
+STS_KEYS = load_keys(os.environ.get("STS_JWKS", "/etc/sts/jwks.json")) if AUTH_MODE in ("bearer", "cnf") else None
 
 # The API docs pages are off: they would list the endpoints to callers that were never checked
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def check_access(sku: str, request: Request, log: dict) -> None:
-    """Identify the caller and ask OPA whether it may read the SKU.
+    """Identify the caller, verify its delegation token if the mode asks for one, then ask OPA.
 
     Args:
         sku: Stock code from the URL.
-        request: Incoming request; only its XFCC header is used.
-        log: Log record of this request. The caller, its certificate hash, the
-            decision ID and the refusal reason are written into it.
+        request: Incoming request; its XFCC and Authorization headers are used.
+        log: Log record of this request. The caller, its certificate hash, the user, the
+            decision ID and the refusal reason are written into it, but never the token.
 
     Raises:
-        HTTPException: 401 if the caller is unknown, 403 if OPA denies or gives no valid answer.
+        HTTPException: 401 if the caller is unknown or the token is invalid, 403 if OPA denies
+            or gives no valid answer.
     """
     try:
         # getlist, not get: a repeated header must be seen in full so it can be rejected
@@ -51,7 +63,24 @@ def check_access(sku: str, request: Request, log: dict) -> None:
     except ValueError:
         log["reason"] = "unknown_caller"
         raise HTTPException(status_code=401, detail="Unknown caller")
-    allowed, log["decision_id"] = authorize(log["caller"], "read", sku)
+    user = None
+    if AUTH_MODE in ("bearer", "cnf"):
+        try:
+            user = verify_delegated_token(
+                request.headers.getlist("authorization"),
+                log["caller"],
+                log["x5t#S256"],
+                STS_KEYS,
+                bind_certificate=AUTH_MODE == "cnf",
+            )
+        except InvalidToken as error:
+            # Stop here. Asking OPA without the user would fall back to the rights of Order itself.
+            log["reason"], log["token_error"] = "invalid_token", str(error)
+            raise HTTPException(
+                status_code=401, detail="invalid_token", headers={"WWW-Authenticate": 'Bearer error="invalid_token"'}
+            )
+        log["subject"] = user["subject"]
+    allowed, log["decision_id"] = authorize(log["caller"], "read", sku, user)
     if not allowed:
         # Both cases are refused; the reason only tells a policy denial from a broken OPA in the log
         log["reason"] = "policy_deny" if log["decision_id"] else "opa_unavailable"
@@ -110,7 +139,7 @@ def read_inventory(sku: str, request: Request):
         "service": "inventory",
         "auth_mode": AUTH_MODE,
         "caller": None,
-        "subject": None,  # the end user; empty until delegation tokens are checked here
+        "subject": None,  # the end user, set only after the token is verified
         "sku": sku,
         "status": 500,  # kept only if an unexpected error escapes below
         "decision_id": None,

@@ -45,6 +45,7 @@ Chạy các bài thử. Mỗi bài gần cuối phải có dòng `RESULT: PASS`,
 |---|---|
 | `tests/ts01.sh` | Đổi pod, đổi IP vẫn nhận ra Order. Pod không có chứng chỉ thì bị chặn. |
 | `tests/ts03.sh` | Billing bị từ chối, giả header không lọt, tắt OPA thì từ chối hết. |
+| `tests/token_check.sh` | Inventory phân biệt An, Bình, Chi qua token; token hỏng, token của dịch vụ khác hay của chứng chỉ khác đều bị từ chối. |
 | `tests/ts04.sh` | Sửa hoặc tráo dữ liệu đã mã hóa, Billing xin mở khóa, Vault bị niêm phong. |
 
 Test không cần cụm (`opa test` cần cài [OPA](https://www.openpolicyagent.org/docs)):
