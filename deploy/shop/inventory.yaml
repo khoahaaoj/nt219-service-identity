@@ -47,9 +47,11 @@ spec:
           image: shop-inventory:dev
           imagePullPolicy: Never
           env:
+            # shortcut: "service" until the STS is deployed (D2), then "cnf". See services/inventory/api.py for the modes.
             - { name: AUTH_MODE, value: service }
           volumeMounts:
             - { name: data, mountPath: /data }
+            - { name: sts-jwks, mountPath: /etc/sts, readOnly: true }
         - name: opa                     # reachable by the app in this pod only
           image: openpolicyagent/opa:1.23.3
           args: ["run", "--server", "--addr=127.0.0.1:8181", "--set=decision_logs.console=true", "/policies/policy.rego"]
@@ -67,6 +69,9 @@ spec:
           persistentVolumeClaim: { claimName: inventory-data }
         - name: policies
           configMap: { name: policies }
+        # Public keys of the STS, file jwks.json. Optional: "bearer" and "cnf" mode refuse to start without it.
+        - name: sts-jwks
+          configMap: { name: sts-jwks, optional: true }
 ---
 apiVersion: v1
 kind: Service
