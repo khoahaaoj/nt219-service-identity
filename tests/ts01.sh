@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# TS-01 (Track A, T1): danh tính không phụ thuộc pod hay IP; không có SVID hoặc sai dịch vụ thì bị chặn.
+# TS-01 (Track A, T1): identity does not depend on pod or IP; no SVID or the wrong service is refused.
 cd "$(dirname "$0")/.."
 source tests/lib.sh
 start_evidence ts01
 cleanup() { k delete deployment stranger --ignore-not-found --wait=false; k scale deployment/order --replicas=1; }
 trap cleanup EXIT
 
-show_calls() { # mỗi pod Order gọi một lần, in bảng pod/IP/ID/serial
+show_calls() { # each Order pod calls once, prints a pod/IP/ID/serial table
   local name ip id result log
   while read -r name ip; do
     wait_ready "$name" </dev/null

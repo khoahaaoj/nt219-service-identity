@@ -1,4 +1,4 @@
-"""Bên gọi không có SVID thử vào Inventory theo ba đường. Dùng: python - <IP pod Inventory>."""
+"""A caller without an SVID tries to reach Inventory in three ways. Usage: python - <Inventory pod IP>."""
 
 import http.client
 import ssl
@@ -7,7 +7,7 @@ import sys
 pod_ip = sys.argv[1]
 context = ssl.create_default_context()
 context.check_hostname = False
-context.verify_mode = ssl.CERT_NONE  # kẻ tấn công không cần kiểm server
+context.verify_mode = ssl.CERT_NONE  # an attacker does not care who the server is
 
 for name, connection in {
     "tls-khong-chung-chi": http.client.HTTPSConnection("inventory", 8443, context=context, timeout=5),

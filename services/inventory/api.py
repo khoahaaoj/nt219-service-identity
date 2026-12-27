@@ -1,4 +1,4 @@
-"""Inventory: xác định bên gọi (từ Envoy), hỏi OPA, rồi mới trả số lượng."""
+"""Inventory: identify the caller (from Envoy), ask OPA, and only then decrypt and return the quantity."""
 
 import json
 import os
@@ -7,16 +7,16 @@ from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Request
 
+import store
 from authorize import authorize
 from xfcc import caller_from_xfcc
 
-# baseline: tin mạng nội bộ, không xác thực (bản đối chứng). service: mTLS và OPA theo dịch vụ.
+# baseline: trusts the internal network, no authentication, no encryption (for comparison). service: mTLS and per-service OPA.
 AUTH_MODE = os.environ["AUTH_MODE"]
 if AUTH_MODE not in ("baseline", "service"):
     raise RuntimeError(f"AUTH_MODE không hỗ trợ: {AUTH_MODE!r}")
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-stock = {"S01": 7, "S02": 0}
 
 
 def check_access(sku: str, request: Request, log: dict) -> None:
@@ -29,6 +29,24 @@ def check_access(sku: str, request: Request, log: dict) -> None:
     if not allowed:
         log["reason"] = "policy_deny" if log["decision_id"] else "opa_unavailable"
         raise HTTPException(status_code=403, detail="Forbidden")
+
+
+def read_stock(sku: str, log: dict) -> int | None:
+    if AUTH_MODE == "baseline":
+        return store.STOCK.get(sku)
+    try:
+        record = store.read(sku)
+    except store.VaultUnavailable:
+        log["reason"] = "vault_unavailable"
+        raise HTTPException(status_code=503, detail="Key service unavailable")
+    except store.IntegrityError:
+        log["reason"] = "integrity_failure"
+        raise HTTPException(status_code=500, detail="Record failed integrity check")
+    if record is None:
+        return None
+    quantity, key_info = record
+    log.update(key_info)
+    return quantity
 
 
 @app.get("/inventory/{sku}")
@@ -48,11 +66,12 @@ def read_inventory(sku: str, request: Request):
     try:
         if AUTH_MODE != "baseline":
             check_access(sku, request, log)
-        if sku not in stock:
+        quantity = read_stock(sku, log)
+        if quantity is None:
             log["reason"] = "unknown_sku"
             raise HTTPException(status_code=404, detail="Unknown SKU")
         log["status"] = 200
-        return {"sku": sku, "quantity": stock[sku]}
+        return {"sku": sku, "quantity": quantity}
     except HTTPException as error:
         log["status"] = error.status_code
         raise

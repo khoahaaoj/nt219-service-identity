@@ -1,0 +1,59 @@
+# ts01, 2026-12-26T22:10:54+07:00
+commit 4ba6c3f
+policy.rego sha256 f4908259bc59b34d
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. Ba bản Order, ba IP
+deployment.apps/order scaled
+Waiting for deployment "order" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "order" rollout to finish: 2 of 3 updated replicas are available...
+deployment "order" successfully rolled out
+order-7bf47568cb-bb974     ip=10.42.0.135  spiffe://shop.test/order serial=ec7593398a0700b167f7623c73cd9fae
+ĐẠT   order-7bf47568cb-bb974 đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-7bf47568cb-bb974 đúng IP nguồn: 10.42.0.135
+ĐẠT   order-7bf47568cb-bb974 đúng danh tính: spiffe://shop.test/order
+order-7bf47568cb-mpprl     ip=10.42.0.139  spiffe://shop.test/order serial=ec7593398a0700b167f7623c73cd9fae
+ĐẠT   order-7bf47568cb-mpprl đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-7bf47568cb-mpprl đúng IP nguồn: 10.42.0.139
+ĐẠT   order-7bf47568cb-mpprl đúng danh tính: spiffe://shop.test/order
+order-7bf47568cb-qblwz     ip=10.42.0.140  spiffe://shop.test/order serial=ec7593398a0700b167f7623c73cd9fae
+ĐẠT   order-7bf47568cb-qblwz đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-7bf47568cb-qblwz đúng IP nguồn: 10.42.0.140
+ĐẠT   order-7bf47568cb-qblwz đúng danh tính: spiffe://shop.test/order
+Số serial SVID khác nhau của ba bản Order cùng node: 1 (1 là dùng chung chứng chỉ)
+
+== 2. Xóa hết pod Order, pod mới có tên và IP mới
+deployment.apps/order scaled
+pod "order-7bf47568cb-bb974" deleted from shop namespace
+pod "order-7bf47568cb-mpprl" deleted from shop namespace
+pod "order-7bf47568cb-qblwz" deleted from shop namespace
+deployment "order" successfully rolled out
+trước: order-7bf47568cb-bb974 10.42.0.135 
+sau:   order-7bf47568cb-v77pp 10.42.0.141
+ĐẠT   pod Order đã đổi: khác
+order-7bf47568cb-v77pp     ip=10.42.0.141  spiffe://shop.test/order serial=ec7593398a0700b167f7623c73cd9fae
+ĐẠT   order-7bf47568cb-v77pp đọc S01: 200 {"sku":"S01","quantity":7}
+ĐẠT   order-7bf47568cb-v77pp đúng IP nguồn: 10.42.0.141
+ĐẠT   order-7bf47568cb-v77pp đúng danh tính: spiffe://shop.test/order
+
+== 3. Pod không có entry trong SPIRE
+deployment.apps/stranger created
+Waiting for deployment "stranger" rollout to finish: 0 of 1 updated replicas are available...
+deployment "stranger" successfully rolled out
+ĐẠT   qua Envoy của mình, không xin được SVID: ERR <urlopen error [Errno 111] Connection refused>
+tls-khong-chung-chi BLOCKED SSLError(1, '[SSL: TLSV13_ALERT_CERTIFICATE_REQUIRED] tlsv13 alert certificate required (_ssl.c:2581)')
+http-thuong BLOCKED RemoteDisconnected('Remote end closed connection without response')
+thang-cong-app BLOCKED ConnectionRefusedError(111, 'Connection refused')
+ĐẠT   gọi thẳng theo ba đường, số đường bị chặn: 3
+Envoy của Inventory ghi:
+{"log":"connection","peer_ip":"10.42.0.142","peer_uri":null,"time":"2026-12-26T15:11:15.266Z","tls":"TLSv1.3","tls_error":"TLS_error:|268435648:SSL_routines:OPENSSL_internal:PEER_DID_NOT_RETURN_A_CERTIFICATE:peer_did_not_provide_required_client_certificate:TLS_error_end"}
+{"log":"connection","peer_ip":"10.42.0.142","peer_uri":null,"time":"2026-12-26T15:11:15.270Z","tls":"TLSv1.2","tls_error":"TLS_error:|268435612:SSL_routines:OPENSSL_internal:HTTP_REQUEST:TLS_error_end"}
+
+== 4. Billing có SVID hợp lệ nhưng không phải Order
+ĐẠT   Billing đọc S01: 403 {"detail":"Forbidden"}
+
+KẾT QUẢ: ĐẠT
+deployment.apps "stranger" deleted from shop namespace
+deployment.apps/order scaled

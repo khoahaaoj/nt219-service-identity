@@ -1,4 +1,4 @@
-"""Gọi Inventory từ trong pod. Dùng: python - <url> <request_id> [Tên-Header:giá trị ...]. In "<mã> <nội dung>"."""
+"""Call Inventory from inside a pod. Usage: python - <url> <request_id> [Header-Name:value ...]. Prints "<status> <body>"."""
 
 import sys
 import urllib.error

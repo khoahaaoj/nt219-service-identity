@@ -1,4 +1,4 @@
-"""Thử API không cần Envoy và OPA: tự ghi header, thay authorize bằng hàm giả."""
+"""API tests without Envoy or OPA: set the header by hand and replace authorize with a fake."""
 
 import json
 import os
@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
+import store
 
 client = TestClient(api.app)
 
@@ -21,6 +22,7 @@ def xfcc(name):
 @pytest.fixture(autouse=True)
 def only_order_allowed(monkeypatch):
     monkeypatch.setattr(api, "authorize", lambda caller, action, sku: (caller.endswith("/order"), "d1"))
+    monkeypatch.setattr(store, "read", lambda sku: (store.STOCK[sku], {"kek_version": "v1"}) if sku in store.STOCK else None)
 
 
 def last_log(capsys):
@@ -35,7 +37,7 @@ def test_order_duoc_doc(capsys):
         "r1", "spiffe://shop.test/order", 200, "d1")
 
 
-@pytest.mark.parametrize("sku", ["S01", "S99"])  # mã không tồn tại cũng 403, không lộ kho có gì
+@pytest.mark.parametrize("sku", ["S01", "S99"])  # an unknown SKU also gets 403, so the stock list does not leak
 def test_billing_bi_chan(capsys, sku):
     reply = client.get(f"/inventory/{sku}", headers=[xfcc("billing")])
     assert reply.status_code == 403
@@ -48,6 +50,26 @@ def test_opa_loi_thi_order_cung_bi_chan(monkeypatch, capsys):
     monkeypatch.setattr(api, "authorize", lambda *args: (False, None))
     assert client.get("/inventory/S01", headers=[xfcc("order")]).status_code == 403
     assert last_log(capsys)["reason"] == "opa_unavailable"
+
+
+def test_bi_tu_choi_thi_khong_giai_ma(monkeypatch):
+    monkeypatch.setattr(store, "read", lambda sku: pytest.fail("không được đụng tới khóa"))
+    assert client.get("/inventory/S01", headers=[xfcc("billing")]).status_code == 403
+
+
+@pytest.mark.parametrize("error, status, reason", [
+    (store.VaultUnavailable, 503, "vault_unavailable"),
+    (store.IntegrityError, 500, "integrity_failure"),
+])
+def test_loi_khoa_hoac_ban_ma_thi_khong_tra_so_luong(monkeypatch, capsys, error, status, reason):
+    def fail(sku):
+        raise error("x")
+
+    monkeypatch.setattr(store, "read", fail)
+    reply = client.get("/inventory/S01", headers=[xfcc("order")])
+    assert reply.status_code == status
+    assert "quantity" not in reply.text
+    assert last_log(capsys)["reason"] == reason
 
 
 def test_ma_la_la_404():

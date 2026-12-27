@@ -1,0 +1,87 @@
+# ts04, 2026-12-26T22:10:36+07:00
+commit 4ba6c3f
+policy.rego sha256 f4908259bc59b34d
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. Kho chỉ có bản mã; đọc được khi có OPA và Vault
+S01 nonce=3863d40289ee7f03041cb6b5 (12 byte) bản_mã+tag=39bb70efd0e818c76bbb1e3894c6144473 dek_đã_bọc=vault:v1:R+KA2V2exeyGZcg...
+S02 nonce=bf88134ed61c977d3fe6f4b5 (12 byte) bản_mã+tag=64a3025f6a94916fc1bf05bb3b3242e409 dek_đã_bọc=vault:v1:UOKc6KjwuM5X2H4...
+
+-- doc-that: 200 {"sku":"S01","quantity":7}
+app:   {"time": "2026-12-26T15:10:37.871+00:00", "request_id": "1226-221036-doc-that", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "cdb37f49-008f-4a60-aff4-f8e05fcc38d0", "reason": null, "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc", "kek_version": "v1", "vault_request_id": "745631dc-38af-c08e-113e-f30f33ed565e"}
+ĐẠT   doc-that, mã HTTP: 200 {"sku":"S01","quantity":7}
+ĐẠT   doc-that, lý do: None
+ĐẠT   đọc ra đúng 7: 200 {"sku":"S01","quantity":7}
+ĐẠT   audit của Vault khớp request_id trong log app: transit/decrypt/inventory-kek inventory
+
+== 2. Kẻ sửa được tệp kho nhưng không có khóa
+
+-- sua-1-bit-ban-ma: 500 {"detail":"Record failed integrity check"}
+app:   {"time": "2026-12-26T15:10:39.990+00:00", "request_id": "1226-221036-sua-1-bit-ban-ma", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 500, "decision_id": "b289a8e1-f394-4846-87a4-5715c5106132", "reason": "integrity_failure", "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc"}
+ĐẠT   sua-1-bit-ban-ma, mã HTTP: 500 {"detail":"Record failed integrity check"}
+ĐẠT   sua-1-bit-ban-ma, lý do: integrity_failure
+ĐẠT   sua-1-bit-ban-ma, không lộ số lượng: 0
+
+-- sua-dek-da-boc: 500 {"detail":"Record failed integrity check"}
+app:   {"time": "2026-12-26T15:10:41.066+00:00", "request_id": "1226-221036-sua-dek-da-boc", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 500, "decision_id": "4bb3ae54-1ffc-45b7-b900-6c5bb9216207", "reason": "integrity_failure", "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc"}
+ĐẠT   sua-dek-da-boc, mã HTTP: 500 {"detail":"Record failed integrity check"}
+ĐẠT   sua-dek-da-boc, lý do: integrity_failure
+ĐẠT   sua-dek-da-boc, không lộ số lượng: 0
+S01 nonce=bf88134ed61c977d3fe6f4b5 (12 byte) bản_mã+tag=64a3025f6a94916fc1bf05bb3b3242e409 dek_đã_bọc=vault:v1:UOKc6KjwuM5X2H4...
+S02 nonce=3863d40289ee7f03041cb6b5 (12 byte) bản_mã+tag=39bb70efd0e818c76bbb1e3894c6144473 dek_đã_bọc=vault:v1:R+KA2V2exeyGZcg...
+
+-- trao-s01-s02: 500 {"detail":"Record failed integrity check"}
+app:   {"time": "2026-12-26T15:10:42.521+00:00", "request_id": "1226-221036-trao-s01-s02", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 500, "decision_id": "ea96aca1-e1ee-45d2-afa0-6756ca78edbb", "reason": "integrity_failure", "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc"}
+ĐẠT   trao-s01-s02, mã HTTP: 500 {"detail":"Record failed integrity check"}
+ĐẠT   trao-s01-s02, lý do: integrity_failure
+ĐẠT   trao-s01-s02, không lộ số lượng: 0
+ĐẠT   đối chứng: DEK, nonce, tag của dòng tráo đều thật, chỉ sai AAD: 0
+
+-- khoi-phuc: 200 {"sku":"S01","quantity":7}
+app:   {"time": "2026-12-26T15:10:43.726+00:00", "request_id": "1226-221036-khoi-phuc", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "0759c11a-493b-49bc-8856-696b9064b90f", "reason": null, "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc", "kek_version": "v1", "vault_request_id": "39e2ed0b-bbe9-5850-dde0-1511ab910096"}
+ĐẠT   khoi-phuc, mã HTTP: 200 {"sku":"S01","quantity":7}
+ĐẠT   khoi-phuc, lý do: None
+
+== 3. Billing bị chiếm: có SVID thật, có đường tới Vault, có cả DEK đã bọc
+deployment.apps/billing-vault created
+Waiting for deployment "billing-vault" rollout to finish: 0 of 1 updated replicas are available...
+deployment "billing-vault" successfully rolled out
+
+-- Billing:
+login inventory 400 ['failed to match all constraints for this login certificate']
+login (không ghi role) 400 ['failed to match all constraints for this login certificate']
+unwrap 403 ['permission denied']
+ĐẠT   Billing không đăng nhập được, dù có ghi role hay không: 2
+ĐẠT   Billing không mở được DEK: unwrap 403 ['permission denied']
+
+-- Đối chứng, cùng lệnh từ pod Inventory:
+login inventory 200 được cấp token
+login (không ghi role) 200 được cấp token
+unwrap 200 mở được DEK
+ĐẠT   Inventory mở được cùng DEK đó: unwrap 200 mở được DEK
+
+== Audit của Vault trong lượt chạy (đã lọc; Vault tự băm HMAC token, khóa và bản mã)
+Các dòng của Billing (10.42.0.137):
+{"time": "2026-12-26T15:10:45.554003293Z", "path": "auth/cert/login", "from": "10.42.0.137", "id": "e14e6abe-db1a-67ec-6998-6290e510e24d", "common_name": null, "policies": null, "result": "từ chối"}
+{"time": "2026-12-26T15:10:45.556633103Z", "path": "auth/cert/login", "from": "10.42.0.137", "id": "a9d278a4-657b-8039-157c-3919ee45a6ee", "common_name": null, "policies": null, "result": "từ chối"}
+{"time": "2026-12-26T15:10:45.557842975Z", "path": "transit/decrypt/inventory-kek", "from": "10.42.0.137", "id": "26e16e13-4ba1-dd72-4a00-1c109f6cace4", "common_name": null, "policies": null, "result": "từ chối"}
+ĐẠT   audit ghi đủ 3 lần Billing bị từ chối: 3
+
+== 4. Vault khởi động lại nên bị niêm phong
+pod "vault-0" deleted from vault namespace
+
+-- vault-niem-phong: 503 {"detail":"Key service unavailable"}
+app:   {"time": "2026-12-26T15:10:50.186+00:00", "request_id": "1226-221036-vault-niem-phong", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 503, "decision_id": "4cf5e4a2-6961-4951-b1b3-9ea0ef72de2a", "reason": "vault_unavailable", "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc"}
+ĐẠT   vault-niem-phong, mã HTTP: 503 {"detail":"Key service unavailable"}
+ĐẠT   vault-niem-phong, lý do: vault_unavailable
+ĐẠT   vault-niem-phong, không lộ số lượng: 0
+
+-- mo-niem-phong: 200 {"sku":"S01","quantity":7}
+app:   {"time": "2026-12-26T15:10:53.487+00:00", "request_id": "1226-221036-mo-niem-phong", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "9d8eea58-b2e1-45bc-b507-3e2d2de8ec15", "reason": null, "x5t#S256": "q8G4gfzX-aOIHktQ8N3sMWK3uWLu4VXsBqwhHndfBjc", "kek_version": "v1", "vault_request_id": "5aecb7a7-6736-73aa-e0fe-0bb5c3130575"}
+ĐẠT   mo-niem-phong, mã HTTP: 200 {"sku":"S01","quantity":7}
+ĐẠT   mo-niem-phong, lý do: None
+
+KẾT QUẢ: ĐẠT
+deployment.apps "billing-vault" deleted from shop namespace

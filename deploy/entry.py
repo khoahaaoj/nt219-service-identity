@@ -1,4 +1,4 @@
-"""Tạo hoặc đưa registration entry về mặc định. Đọc `entry show -output json` từ stdin, in tham số cho spire-server."""
+"""Create a registration entry or reset it to defaults. Reads `entry show -output json` from stdin, prints spire-server arguments."""
 
 import json
 import sys
@@ -15,11 +15,14 @@ def command(shown: dict, spiffe_id: str, parent_id: str, selectors: list[str]) -
         and as_id(entry["parent_id"]) == parent_id
         and {(s["type"], s["value"]) for s in entry["selectors"]} == wanted
     ]
-    # Có rồi thì update để bỏ TTL đã chỉnh trong các lần thử trước
+    # Update an existing entry to drop any TTL changed by earlier tests
     args = ["update", "-entryID", same[0]["id"]] if same else ["create"]
     args += ["-spiffeID", spiffe_id, "-parentID", parent_id]
     for selector in selectors:
         args += ["-selector", selector]
+    if not parent_id.endswith("/spire/server"):
+        # SPIRE uses the first DNS name as the CN. Vault Cert Auth fails on an empty CN; access is still decided by the URI SAN.
+        args += ["-dns", spiffe_id.rsplit("/", 1)[1]]
     return args
 
 

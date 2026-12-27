@@ -1,4 +1,4 @@
-"""Thử authorize() không cần OPA thật: thay httpx.post bằng câu trả lời giả."""
+"""Tests for authorize() without a real OPA: httpx.post is replaced with canned replies."""
 
 import httpx
 import pytest
@@ -17,9 +17,9 @@ def reply(status=200, **kwargs):
     [
         (reply(json={"result": True, "decision_id": "d1"}), (True, "d1")),
         (reply(json={"result": False, "decision_id": "d1"}), (False, "d1")),
-        (reply(json={"result": "true", "decision_id": "d1"}), (False, "d1")),  # chuỗi, không phải True
-        (reply(json={"decision_id": "d1"}), (False, "d1")),  # luật không tồn tại
-        (reply(json={"result": True}), (False, None)),  # cho phép mà không truy vết được
+        (reply(json={"result": "true", "decision_id": "d1"}), (False, "d1")),  # a string, not True
+        (reply(json={"decision_id": "d1"}), (False, "d1")),  # the rule does not exist
+        (reply(json={"result": True}), (False, None)),  # allowed but not traceable
         (reply(500, json={"result": True, "decision_id": "d1"}), (False, None)),
         (reply(content=b"{oops"), (False, None)),
         (reply(json=[]), (False, None)),
