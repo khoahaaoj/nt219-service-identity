@@ -1,3 +1,4 @@
+# Trust bundle (public CA certificates). Empty here; the SPIRE server fills it in and updates it when the CA rotates.
 apiVersion: v1
 kind: ConfigMap
 metadata:

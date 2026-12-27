@@ -1,3 +1,4 @@
+# SPIRE agent configuration. The agent attests the node with k8s_psat and workloads with k8s, then serves SVIDs on agent.sock.
 apiVersion: v1
 kind: ConfigMap
 metadata:

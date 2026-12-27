@@ -1,4 +1,10 @@
-"""Call repeatedly to see OPA go down and come back. Usage: python - <url> <request_id prefix> <seconds>."""
+"""Call Inventory about ten times per second and print each change of status.
+
+TS-03 runs it while OPA is killed, to see access stop and come back.
+
+Usage:
+    python - URL REQUEST_ID_PREFIX SECONDS < tests/poll.py
+"""
 
 import sys
 import time
@@ -16,7 +22,7 @@ while time.monotonic() - start < seconds:
         status = error.code
     except OSError as error:
         status = repr(error)
-    if status != last:
+    if status != last:  # print changes only, not every call
         print(f"+{time.monotonic() - start:.1f}s lượt {n}: {status}", flush=True)
         last = status
     time.sleep(0.1)

@@ -1,3 +1,4 @@
+# Namespace of the SPIRE server and agent.
 apiVersion: v1
 kind: Namespace
 metadata:

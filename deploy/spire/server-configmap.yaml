@@ -1,3 +1,4 @@
+# SPIRE server configuration: trust domain shop.test, CA key and registration entries kept on disk.
 apiVersion: v1
 kind: ConfigMap
 metadata:

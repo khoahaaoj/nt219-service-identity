@@ -22,7 +22,7 @@ static_resources:
             name: envoy.transport_sockets.tls
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
-              require_client_certificate: true
+              require_client_certificate: true   # no valid certificate, no connection
               common_tls_context:
                 tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3 }
                 tls_certificate_sds_secret_configs:
@@ -57,7 +57,7 @@ static_resources:
                           path: "%REQ(:PATH)%"
                           status: "%RESPONSE_CODE%"
                 forward_client_cert_details: SANITIZE_SET   # drop the header sent from outside and write our own
-                set_current_client_cert_details: { uri: true }
+                set_current_client_cert_details: { uri: true }   # the SPIFFE ID; Envoy always adds the certificate hash
                 route_config:
                   virtual_hosts:
                     - name: app
@@ -73,6 +73,7 @@ static_resources:
       load_assignment:
         cluster_name: app
         endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8080 } } } }] }]
+    # SVIDs and the trust bundle arrive over this local socket, including the new ones after a rotation
     - name: spire_agent
       type: STATIC
       typed_extension_protocol_options:

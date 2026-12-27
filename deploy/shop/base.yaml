@@ -1,3 +1,4 @@
+# Namespace and identities of the services. Applied first, because everything else depends on them.
 apiVersion: v1
 kind: Namespace
 metadata:

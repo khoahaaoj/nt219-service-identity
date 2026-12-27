@@ -1,3 +1,5 @@
+# Vault: one server with TLS and persistent raft storage. deploy/vault.sh creates the TLS secret,
+# applies this file, then unseals and configures Vault.
 apiVersion: v1
 kind: ConfigMap
 metadata:

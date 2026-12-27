@@ -1,4 +1,14 @@
-"""A caller without an SVID tries to reach Inventory in three ways. Usage: python - <Inventory pod IP>."""
+"""Try to reach Inventory without an SVID, in three ways. TS-01 expects all three to be blocked.
+
+1. TLS to Envoy (8443) without a client certificate.
+2. Plain HTTP to Envoy (8443).
+3. Plain HTTP straight to the app port (8080) by pod IP, which would bypass Envoy.
+
+Usage:
+    python - INVENTORY_POD_IP < tests/no_svid.py
+
+Prints one line per attempt: "<name> <status> <body>" or "<name> BLOCKED <reason>".
+"""
 
 import http.client
 import ssl
@@ -15,6 +25,7 @@ for name, connection in {
     "thang-cong-app": http.client.HTTPConnection(pod_ip, 8080, timeout=5),
 }.items():
     try:
+        # Forged header: if the app port were reachable from outside, this would pass as Order
         connection.request("GET", "/inventory/S01", headers={
             "X-Forwarded-Client-Cert": "Hash=" + "0" * 64 + ";URI=spiffe://shop.test/order"})
         reply = connection.getresponse()

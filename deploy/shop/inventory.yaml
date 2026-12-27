@@ -1,3 +1,6 @@
+# Inventory service: the encrypted stock, the pod and its Service.
+# The pod has three containers: Envoy (mTLS), the app, and OPA (decisions). Only Envoy listens outside the pod.
+
 # Encrypted stock. The data outlives the pod, but cannot be read without Vault.
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -22,8 +25,8 @@ spec:
       labels: { app: inventory }
     spec:
       serviceAccountName: inventory
-      automountServiceAccountToken: false
-      securityContext: { fsGroup: 1000 }
+      automountServiceAccountToken: false    # the app never calls the Kubernetes API
+      securityContext: { fsGroup: 1000 }     # lets the app (UID 1000) write to its volume
       containers:
         - name: envoy                   # terminates mTLS and writes the caller's identity to XFCC; opens mTLS to Vault
           image: envoyproxy/envoy:v1.40.2
@@ -53,6 +56,7 @@ spec:
           volumeMounts:
             - { name: policies, mountPath: /policies, readOnly: true }
       volumes:
+        # Socket of the SPIRE agent on this node, where Envoy fetches the SVID
         - name: spire-socket
           hostPath: { path: /run/spire/sockets, type: Directory }
         - name: envoy
@@ -71,4 +75,4 @@ metadata:
   namespace: shop
 spec:
   selector: { app: inventory }
-  ports: [{ port: 8443 }]
+  ports: [{ port: 8443 }]    # the mTLS port only; the app and OPA are never exposed

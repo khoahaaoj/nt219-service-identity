@@ -1,3 +1,4 @@
+# Allow list: only these files reach the image, so tests and local files stay out
 *
 !requirements.txt
 !api.py

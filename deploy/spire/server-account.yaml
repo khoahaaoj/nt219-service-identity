@@ -1,3 +1,4 @@
+# ServiceAccount of the SPIRE server.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

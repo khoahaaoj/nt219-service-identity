@@ -1,11 +1,27 @@
-"""Runs in the Inventory pod as an attacker who can edit the stock file but has no key. Usage: python - <command>."""
+"""Edit the stock database directly, as an attacker who can write the file but has no key.
+
+Runs in the Inventory pod during TS-04.
+
+Usage:
+    python - COMMAND < tests/tamper.py
+
+Commands:
+    backup           Save a copy of the database. If a copy exists already, restore it first.
+    restore          Put the saved copy back.
+    show             Print the encrypted records.
+    flip-ciphertext  Flip one bit in the ciphertext of S01.
+    flip-dek         Change one character of the wrapped DEK of S01.
+    swap             Exchange the records of S01 and S02.
+    read-s01-as-s02  Decrypt row S01 with the AAD of S02 (control for the swap case).
+    wrapped-dek      Print the wrapped DEK of S01.
+"""
 
 import os
 import shutil
 import sqlite3
 import sys
 
-sys.path.insert(0, "/app")
+sys.path.insert(0, "/app")  # this script comes from stdin, so the app folder is not on the path
 import store
 
 BACKUP = f"{store.DB_PATH}.ts04"
@@ -13,11 +29,13 @@ command = sys.argv[1]
 
 
 def sql(statement, *args):
+    """Run one statement directly on the database, bypassing store.py."""
     with sqlite3.connect(store.DB_PATH) as connection:
         return connection.execute(statement, args).fetchall()
 
 
 def flip(blob):
+    """Return a copy with the lowest bit of the first byte flipped."""
     return bytes([blob[0] ^ 1]) + blob[1:]
 
 
@@ -33,10 +51,10 @@ elif command == "show":
         print(f"{sku} nonce={nonce.hex()} ({len(nonce)} byte) bản_mã+tag={ciphertext.hex()} dek_đã_bọc={wrapped[:24]}...")
 elif command == "flip-ciphertext":
     sql("UPDATE stock SET ciphertext = ? WHERE sku = 'S01'", flip(sql("SELECT ciphertext FROM stock WHERE sku = 'S01'")[0][0]))
-elif command == "flip-dek":
+elif command == "flip-dek":  # character 20 is past the "vault:v1:" prefix
     wrapped = sql("SELECT wrapped_dek FROM stock WHERE sku = 'S01'")[0][0]
     sql("UPDATE stock SET wrapped_dek = ? WHERE sku = 'S01'", wrapped[:20] + ("A" if wrapped[20] != "A" else "B") + wrapped[21:])
-elif command == "swap":
+elif command == "swap":  # sku is the primary key, so go through temporary names
     sql("UPDATE stock SET sku = CASE sku WHEN 'S01' THEN 'S02' ELSE 'S01' END || '-tam' WHERE sku IN ('S01', 'S02')")
     sql("UPDATE stock SET sku = substr(sku, 1, 3) WHERE sku LIKE '%-tam'")
 elif command == "read-s01-as-s02":  # control for the swap case: with the AAD set back to S02 it decrypts

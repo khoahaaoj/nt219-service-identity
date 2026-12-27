@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
-# TS-04 (Track H, T4): edited or swapped ciphertext, Billing asking to unwrap, a sealed Vault. No case reveals the quantity.
+# TS-04 (Track H, T4): the database file alone reveals no quantity, and edited or swapped records are detected.
+#
+#   1. The file holds only ciphertext; an authorized read matches one line of Vault's audit log.
+#   2. An edited ciphertext, an edited DEK and two swapped records are all detected.
+#   3. A compromised Billing with a real SVID and the wrapped DEK cannot unwrap it.
+#   4. A sealed Vault means 503, and reads work again after unsealing.
+#
+# Usage: tests/ts04.sh    (after deploy/up.sh; it restarts Vault and unseals it again)
+# Output: evidence/ts04/<run>.txt and <run>-audit.jsonl
 cd "$(dirname "$0")/.."
 source tests/lib.sh
 start_evidence ts04
+# kubectl in namespace vault
 v() { $KUBECTL -n vault "$@"; }
+# tamper <command>: run tests/tamper.py in the Inventory pod
 tamper() { k exec -i "$(first_pod inventory)" -c app -- python - "$1" < tests/tamper.py; }
+# Put the original database back, even if the script stops halfway
 cleanup() { tamper restore || echo "Chưa khôi phục được kho, chạy lại tests/ts04.sh"; k delete deployment billing-vault --ignore-not-found --wait=false; }
 order=$(first_pod order)
 wait_ready "$order"
@@ -12,7 +23,9 @@ start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 tamper backup
 trap cleanup EXIT
 
-read_s01() { # read_s01 <case> <HTTP status> <reason in the log>: Order reads S01, then check Inventory's log
+# read_s01 <case> <HTTP status> <reason in the log>: Order reads S01, then check the reply and Inventory's log.
+# Leaves the log line in $last_app.
+read_s01() {
   local id="$RUN-$1" result app
   result=$(call "$order" "$INVENTORY/S01" "$id")
   app=$(log_of app "$id")
@@ -34,6 +47,7 @@ check "audit của Vault khớp request_id trong log app" "transit/decrypt/inven
   "$(field request.path <<<"$audit") $(field auth.metadata.common_name <<<"$audit")"
 
 echo; echo "== 2. Kẻ sửa được tệp kho nhưng không có khóa"
+# "tamper backup" between two cases also restores the original records first
 tamper flip-ciphertext;            read_s01 sua-1-bit-ban-ma 500 integrity_failure
 tamper backup; tamper flip-dek;    read_s01 sua-dek-da-boc 500 integrity_failure
 tamper backup; tamper swap; tamper show
@@ -42,6 +56,7 @@ check "đối chứng: DEK, nonce, tag của dòng tráo đều thật, chỉ sa
 tamper backup;                     read_s01 khoi-phuc 200 None
 
 echo; echo "== 3. Billing bị chiếm: có SVID thật, có đường tới Vault, có cả DEK đã bọc"
+# Copy Billing's deployment and add the route to Vault, as an attacker who controls the pod could
 k get deployment billing -o json | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
@@ -87,7 +102,7 @@ echo "Các dòng của Billing ($billing_ip):"; grep -F "\"$billing_ip\"" "evide
 check "audit ghi đủ 3 lần Billing bị từ chối" 3 "$(grep -F "\"$billing_ip\"" "evidence/ts04/$RUN-audit.jsonl" | grep -c '"result": "từ chối"' || true)"
 
 echo; echo "== 4. Vault khởi động lại nên bị niêm phong"
-v delete pod vault-0
+v delete pod vault-0    # the KEK is only decrypted in memory, so a restart seals Vault
 for _ in $(seq 60); do
   case $(v exec vault-0 -- vault status -format=json 2>/dev/null | tr -d ' \n' || true) in *'"sealed":true'*) break;; esac; sleep 1
 done

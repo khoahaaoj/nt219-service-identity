@@ -1,3 +1,4 @@
+# ServiceAccount of the SPIRE agent. The server accepts agents running under this account only.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

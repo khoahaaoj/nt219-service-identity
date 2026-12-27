@@ -1,4 +1,11 @@
-"""Runs in a pod and goes through Envoy to Vault: try to log in and unwrap a DEK. Usage: python - <wrapped DEK>. Never prints a token or key."""
+"""Try to log in to Vault with this pod's SVID and unwrap a DEK.
+
+TS-04 runs it in Billing, which must be refused, and then in Inventory as the control.
+Tokens and keys are never printed.
+
+Usage:
+    python - WRAPPED_DEK < tests/vault_try.py
+"""
 
 import json
 import sys
@@ -7,6 +14,7 @@ import urllib.request
 
 
 def post(path, body, token=""):
+    """Send one POST request to Vault through Envoy and return (status, parsed JSON body)."""
     request = urllib.request.Request(
         f"http://127.0.0.1:9002/v1/{path}", json.dumps(body).encode(), {"X-Vault-Token": token} if token else {}
     )
@@ -18,6 +26,7 @@ def post(path, body, token=""):
 
 
 token = ""
+# With the role named, then without it: Vault then tries every role that could match
 for role in ({"name": "inventory"}, {}):
     status, reply = post("auth/cert/login", role)
     token = token or reply.get("auth", {}).get("client_token", "")

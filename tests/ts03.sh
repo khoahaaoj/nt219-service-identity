@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
-# TS-03 (Track E, T3): Billing authenticates but OPA denies it; impersonation and a dead OPA do not get through either.
+# TS-03 (Track E, T3): being authenticated is not the same as being authorized.
+#
+#   1. Billing passes mTLS, but OPA denies it. Order may read S01 only.
+#   2. A compromised Billing forwards a forged XFCC header naming Order and is still seen as Billing.
+#   3. When OPA dies, Order is refused too (fail closed), and it works again once OPA is back.
+#
+# Usage: tests/ts03.sh    (after deploy/up.sh)
+# Output: evidence/ts03/<run>.txt and <run>-opa-chet.jsonl
 cd "$(dirname "$0")/.."
 source tests/lib.sh
 start_evidence ts03
+# Remove the attacker's pod and its Envoy config, even if the script stops halfway
 cleanup() { k delete deployment billing-evil --ignore-not-found --wait=false; k delete configmap envoy-evil --ignore-not-found; }
 trap cleanup EXIT
+# Forged header that claims to be Order
 FAKE="X-Forwarded-Client-Cert:Hash=$(printf '0%.0s' {1..64});URI=spiffe://shop.test/order"
 
 order=$(first_pod order); billing=$(first_pod billing); inventory=$(first_pod inventory)
 wait_ready "$order"
 
-show() { # show <pod> <case> <status> <sku> <expected ID> [header]: call, then join the Envoy, app and OPA logs
+# show <pod> <case> <status> <sku> <expected ID> [header]: call once, then check that the logs of
+# Envoy, the app and OPA agree on the caller. The request ID joins Envoy and app; the decision ID joins app and OPA.
+show() {
   local id="$RUN-$2" result envoy app opa
   result=$(call "$1" "$INVENTORY/$4" "$id" "${@:6}")
   sleep 1
@@ -32,6 +43,7 @@ show "$billing" billing-doc-s01 403 S01 spiffe://shop.test/billing
 show "$order" order-doc-s02 403 S02 spiffe://shop.test/order
 
 echo; echo "== 2. Billing bị chiếm: SVID thật, Envoy cố chuyển tiếp XFCC giả ghi tên Order"
+# By default Envoy drops an XFCC header coming from its app; this setting makes Billing's Envoy forward it
 sed 's/stat_prefix: outbound/stat_prefix: outbound\n                forward_client_cert_details: ALWAYS_FORWARD_ONLY/' deploy/envoy/outbound.yaml |
   k create configmap envoy-evil --from-file=outbound.yaml=/dev/stdin --dry-run=client -o yaml | k apply -f -
 sed -e 's/name: billing$/name: billing-evil/' -e 's/app: billing /app: billing-evil /' \
@@ -43,9 +55,10 @@ show "$(first_pod billing-evil)" billing-gia-order 403 S01 spiffe://shop.test/bi
 
 echo; echo "== 3. OPA chết giữa chừng: Order cũng phải bị từ chối"
 k exec -i "$order" -c app -- python - "$INVENTORY/S01" "$RUN-poll" 15 < tests/poll.py &
-poll=$!
+poll=$!    # Order keeps calling in the background while OPA is killed
 sleep 3
 opa_id=$(k get pod "$inventory" -o jsonpath='{.status.containerStatuses[?(@.name=="opa")].containerID}')
+# Kill only the OPA container; the kubelet restarts it a moment later
 $CTR -n k8s.io tasks kill -s SIGKILL "${opa_id#containerd://}"
 wait "$poll"
 sleep 1

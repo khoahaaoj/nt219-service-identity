@@ -1,3 +1,5 @@
+# Order service: the only service allowed to read stock.
+# Each pod is the app plus its own Envoy, which is the only container that touches the SVID.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,7 +14,7 @@ spec:
       labels: { app: order }
     spec:
       serviceAccountName: order
-      automountServiceAccountToken: false
+      automountServiceAccountToken: false    # the app never calls the Kubernetes API
       terminationGracePeriodSeconds: 5
       containers:
         - name: envoy                   # holds the SVID and speaks mTLS for the app
@@ -28,6 +30,7 @@ spec:
           imagePullPolicy: Never
           command: ["sleep", "infinity"]
       volumes:
+        # Socket of the SPIRE agent on this node, where Envoy fetches the SVID
         - name: spire-socket
           hostPath: { path: /run/spire/sockets, type: Directory }
         - name: envoy

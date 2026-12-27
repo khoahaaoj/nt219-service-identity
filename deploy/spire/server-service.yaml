@@ -1,3 +1,4 @@
+# Address the SPIRE agents use to reach the server.
 apiVersion: v1
 kind: Service
 metadata:

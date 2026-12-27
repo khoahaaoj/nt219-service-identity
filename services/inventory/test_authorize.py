@@ -9,6 +9,7 @@ ORDER = "spiffe://shop.test/order"
 
 
 def reply(status=200, **kwargs):
+    """Build a canned OPA reply. raise_for_status() needs the request to be set."""
     return httpx.Response(status, request=httpx.Request("POST", OPA_URL), **kwargs)
 
 
@@ -27,13 +28,17 @@ def reply(status=200, **kwargs):
     ],
 )
 def test_opa_tra_loi(monkeypatch, answer, expected):
+    """Only a boolean true with a decision ID grants access; every other reply is a denial."""
     monkeypatch.setattr(httpx, "post", lambda *args, **kwargs: answer)
     assert authorize(ORDER, "read", "S01") == expected
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError("tắt"), httpx.ReadTimeout("chậm")])
 def test_khong_goi_duoc_opa(monkeypatch, error):
+    """An OPA that is down or too slow means a denial, not an exception."""
+
     def fail(*args, **kwargs):
+        """Stand in for httpx.post and raise the network error under test."""
         raise error
 
     monkeypatch.setattr(httpx, "post", fail)
@@ -41,9 +46,11 @@ def test_khong_goi_duoc_opa(monkeypatch, error):
 
 
 def test_gui_dung_input_va_co_timeout(monkeypatch):
+    """OPA receives exactly the three input fields the policy reads, with a short timeout."""
     sent = {}
 
     def fake_post(url, **kwargs):
+        """Record what authorize sends, then allow the request."""
         sent.update(kwargs)
         return reply(json={"result": True, "decision_id": "d1"})
 
