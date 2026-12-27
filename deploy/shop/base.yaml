@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shop
+---
+# Mỗi dịch vụ một ServiceAccount: SPIRE dựa vào đây để cấp SPIFFE ID
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: order, namespace: shop }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: inventory, namespace: shop }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: billing, namespace: shop }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: sts, namespace: shop }

@@ -1,0 +1,84 @@
+# Envoy bên nhận: kết thúc mTLS, rồi báo danh tính bên gọi cho app (127.0.0.1:8080) qua header XFCC.
+# Dùng chung cho mọi dịch vụ nhận cuộc gọi; SVID lấy theo ServiceAccount của pod.
+node: { id: inbound, cluster: inbound }
+static_resources:
+  listeners:
+    - name: mtls
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      access_log:                          # một dòng mỗi kết nối, có cả bắt tay TLS thất bại
+        - name: envoy.access_loggers.stdout
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+            log_format:
+              json_format:
+                log: connection
+                time: "%START_TIME%"
+                peer_ip: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                peer_uri: "%DOWNSTREAM_PEER_URI_SAN%"
+                tls: "%DOWNSTREAM_TLS_VERSION%"
+                tls_error: "%DOWNSTREAM_TRANSPORT_FAILURE_REASON%"
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3 }
+                tls_certificate_sds_secret_configs:
+                  - name: default          # SVID của pod này, xin thẳng SPIRE agent
+                    sds_config: &sds
+                      resource_api_version: V3
+                      api_config_source:
+                        api_type: GRPC
+                        transport_api_version: V3
+                        grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }]
+                validation_context_sds_secret_config:
+                  name: ROOTCA             # trust bundle để kiểm chứng chỉ bên gọi
+                  sds_config: *sds
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: inbound
+                access_log:                # một dòng mỗi yêu cầu, nối với log app theo request_id
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          log: request
+                          time: "%START_TIME%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          peer_ip: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                          peer_uri: "%DOWNSTREAM_PEER_URI_SAN%"
+                          peer_serial: "%DOWNSTREAM_PEER_SERIAL%"
+                          tls: "%DOWNSTREAM_TLS_VERSION%"
+                          path: "%REQ(:PATH)%"
+                          status: "%RESPONSE_CODE%"
+                forward_client_cert_details: SANITIZE_SET   # xóa header bên ngoài gửi, tự ghi lại
+                set_current_client_cert_details: { uri: true }
+                route_config:
+                  virtual_hosts:
+                    - name: app
+                      domains: ["*"]
+                      routes: [{ match: { prefix: "/" }, route: { cluster: app } }]
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: app                            # app chỉ ở trong pod
+      type: STATIC
+      load_assignment:
+        cluster_name: app
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8080 } } } }] }]
+    - name: spire_agent
+      type: STATIC
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: spire_agent
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { pipe: { path: /run/spire/sockets/agent.sock } } } }] }]

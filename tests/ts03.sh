@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# TS-03 (Track E, T3): Billing xác thực được nhưng OPA từ chối; giả danh và OPA chết đều không lọt.
+cd "$(dirname "$0")/.."
+source tests/lib.sh
+start_evidence ts03
+cleanup() { k delete deployment billing-evil --ignore-not-found --wait=false; k delete configmap envoy-evil --ignore-not-found; }
+trap cleanup EXIT
+FAKE="X-Forwarded-Client-Cert:Hash=$(printf '0%.0s' {1..64});URI=spiffe://shop.test/order"
+
+order=$(first_pod order); billing=$(first_pod billing); inventory=$(first_pod inventory)
+wait_ready "$order"
+
+show() { # show <pod> <tên ca> <mã> <mã hàng> <ID mong đợi> [header]: gọi rồi nối log Envoy, app, OPA
+  local id="$RUN-$2" result envoy app opa
+  result=$(call "$1" "$INVENTORY/$4" "$id" "${@:6}")
+  sleep 1
+  app=$(log_of app "$id")
+  echo; echo "-- $2: $result"
+  envoy=$(log_of envoy "$id")
+  echo "envoy: $envoy"
+  echo "app:   $app"
+  opa=$(k logs "$inventory" -c opa --since=10m | grep -F "\"decision_id\":\"$(field decision_id <<<"$app")\"" || true)
+  echo "opa:   $opa"
+  check "$2, mã HTTP" "$3 *" "$result"
+  check "$2, app thấy bên gọi" "$5" "$(field caller <<<"$app")"
+  check "$2, Envoy thấy mTLS TLS 1.3" "TLSv1.3 $5" "$(field tls <<<"$envoy") $(field peer_uri <<<"$envoy")"
+  check "$2, OPA quyết định" "$([ "$3" = 200 ] && echo True || echo False) $5" "$(field result <<<"$opa") $(field input.caller <<<"$opa")"
+}
+echo; echo "== 1. Quyền theo dịch vụ"
+show "$order" order-doc-s01 200 S01 spiffe://shop.test/order
+show "$billing" billing-doc-s01 403 S01 spiffe://shop.test/billing
+show "$order" order-doc-s02 403 S02 spiffe://shop.test/order
+
+echo; echo "== 2. Billing bị chiếm: SVID thật, Envoy cố chuyển tiếp XFCC giả ghi tên Order"
+sed 's/stat_prefix: outbound/stat_prefix: outbound\n                forward_client_cert_details: ALWAYS_FORWARD_ONLY/' deploy/envoy/outbound.yaml |
+  k create configmap envoy-evil --from-file=outbound.yaml=/dev/stdin --dry-run=client -o yaml | k apply -f -
+sed -e 's/name: billing$/name: billing-evil/' -e 's/app: billing /app: billing-evil /' \
+    -e 's/serviceAccountName: billing-evil/serviceAccountName: billing/' \
+    -e 's/configMap: { name: envoy }/configMap: { name: envoy-evil }/' deploy/shop/billing.yaml | k apply -f -
+k rollout status deployment/billing-evil --timeout=120s
+sleep 5
+show "$(first_pod billing-evil)" billing-gia-order 403 S01 spiffe://shop.test/billing "$FAKE"
+
+echo; echo "== 3. OPA chết giữa chừng: Order cũng phải bị từ chối"
+k exec -i "$order" -c app -- python - "$INVENTORY/S01" "$RUN-poll" 15 < tests/poll.py &
+poll=$!
+sleep 3
+opa_id=$(k get pod "$inventory" -o jsonpath='{.status.containerStatuses[?(@.name=="opa")].containerID}')
+$CTR -n k8s.io tasks kill -s SIGKILL "${opa_id#containerd://}"
+wait "$poll"
+sleep 1
+k logs "$inventory" -c app --since=2m | grep -F "$RUN-poll-" > "evidence/ts03/$RUN-opa-chet.jsonl"
+summary=$(python3 - "evidence/ts03/$RUN-opa-chet.jsonl" <<'P'
+import collections, json, sys
+rows = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
+for (status, reason), count in collections.Counter((r["status"], r["reason"]) for r in rows).items():
+    print(f"{status} {reason}: {count}")
+print("200 không có decision_id:", sum(r["status"] == 200 and not r["decision_id"] for r in rows))
+P
+)
+echo "$summary"
+check "có lượt bị từ chối vì OPA chết" '403 opa_unavailable: *' "$(grep opa_unavailable <<<"$summary")"
+check "không lượt nào cho qua khi thiếu quyết định" '200 không có decision_id: 0' "$(tail -1 <<<"$summary")"
+# OPA chết làm pod NotReady, Service gỡ Inventory ra nên kết nối mới treo rồi 503. Vẫn là từ chối.
+echo "Lượt không tới được Inventory (Envoy bên gọi trả lỗi):"
+k logs "$order" -c envoy --since=2m | grep -F "$RUN-poll-" | grep -E '"status":5' || echo "không có"
+wait_ready "$order"
+echo "OPA sống lại, Order đọc được S01."
+k get pod "$inventory"
+finish

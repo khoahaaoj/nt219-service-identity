@@ -1,0 +1,74 @@
+# Envoy bên gọi: app gọi http://127.0.0.1:9000, Envoy nói mTLS với Inventory bằng SVID của pod.
+node: { id: outbound, cluster: outbound }
+static_resources:
+  listeners:
+    - name: from_app
+      address: { socket_address: { address: 127.0.0.1, port_value: 9000 } }   # chỉ app cùng pod gọi được
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: outbound
+                access_log:              # server_uri là danh tính Inventory mà Envoy này đã kiểm
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          log: outbound
+                          time: "%START_TIME%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          path: "%REQ(:PATH)%"
+                          status: "%RESPONSE_CODE%"
+                          duration_ms: "%DURATION%"
+                          server: "%UPSTREAM_HOST%"
+                          server_uri: "%UPSTREAM_PEER_URI_SAN%"
+                          flags: "%RESPONSE_FLAGS%"
+                          error: "%UPSTREAM_TRANSPORT_FAILURE_REASON%"
+                route_config:
+                  virtual_hosts:
+                    - name: inventory
+                      domains: ["*"]
+                      routes: [{ match: { prefix: "/" }, route: { cluster: inventory } }]
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: inventory
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY         # k3s ở đây chỉ dùng IPv4
+      load_assignment:
+        cluster_name: inventory
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: inventory.shop.svc.cluster.local, port_value: 8443 } } } }] }]
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          common_tls_context:
+            tls_params: { tls_minimum_protocol_version: TLSv1_3, tls_maximum_protocol_version: TLSv1_3 }
+            tls_certificate_sds_secret_configs:
+              - name: default              # SVID của pod này, xin thẳng SPIRE agent
+                sds_config: &sds
+                  resource_api_version: V3
+                  api_config_source:
+                    api_type: GRPC
+                    transport_api_version: V3
+                    grpc_services: [{ envoy_grpc: { cluster_name: spire_agent } }]
+            combined_validation_context:
+              default_validation_context:  # server phải đúng là Inventory, không phải dịch vụ khác cùng CA
+                match_typed_subject_alt_names:
+                  - { san_type: URI, matcher: { exact: "spiffe://shop.test/inventory" } }
+              validation_context_sds_secret_config:
+                name: ROOTCA
+                sds_config: *sds
+    - name: spire_agent
+      type: STATIC
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: spire_agent
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { pipe: { path: /run/spire/sockets/agent.sock } } } }] }]
