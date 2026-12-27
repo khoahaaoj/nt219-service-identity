@@ -120,10 +120,7 @@ As of the evening of 26 Dec. A gate counts as passed only when its log from the 
 | G4 | Does Inventory tell An, Bình and Chi apart? | Not started |
 | G5 | How fast is it, and is the report done? | Not started |
 
-The code is in two pull requests, not on `main` yet:
-
-1. [PR 1](https://github.com/khoahaaoj/nt219-service-identity/pull/1): G0 and G1. Merge it first, with **Create a merge commit**.
-2. [PR 2](https://github.com/khoahaaoj/nt219-service-identity/pull/2): G2, built on top of PR 1. Merge it second.
+The code is on `main`: G0 and G1 came with [PR 1](https://github.com/khoahaaoj/nt219-service-identity/pull/1), G2 with [PR 2](https://github.com/khoahaaoj/nt219-service-identity/pull/2).
 
 Order and Billing are still placeholder containers. D1 replaces them, and then TS-01, TS-03 and TS-04 must be run again.
 
@@ -217,7 +214,7 @@ If the variable is missing, the app refuses to start.
 
 Each task has a goal, a "done when" list, and a prompt to paste into Claude. Click **Prompt** to open it.
 
-You need Linux with Docker and k3s, as described in the README. First, after PR 1 and PR 2 are merged:
+You need Linux with Docker and k3s, as described in the README. First, get the latest code and deploy it:
 
 ```bash
 git switch main && git pull
@@ -352,7 +349,7 @@ Write report/traceability.md: T1 to T7, SR, CR, mechanism, TS, result, path to t
 | TS-03 | Billing gets 403, even with a forged header. When OPA is killed, Order is refused too. | 18 passed, 0 failed |
 | TS-04 | Changing one bit, swapping two records, or Billing asking Vault for the key all fail. | 25 passed, 0 failed |
 
-The logs come with PR 2, in `evidence/ts01/`, `evidence/ts03/` and `evidence/ts04/`.
+The logs are in `evidence/ts01/`, `evidence/ts03/` and `evidence/ts04/`.
 
 ### K3. Check the delegated token in Inventory
 
