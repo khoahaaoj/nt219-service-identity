@@ -407,11 +407,32 @@ Theo mục 10 của đề xuất đã nộp:
 
 ### Khác gì so với đề xuất
 
-Đây là lựa chọn của nhóm, báo cáo phải nói rõ.
+File PDF đã nộp thì giữ nguyên, không sửa. Khi viết báo cáo **đừng chép nguyên văn** các chỗ dưới đây. Đây là lựa chọn và phát hiện của nhóm, báo cáo phải nói rõ.
 
-- Nhóm làm sáu track: A, B, C, E, F, H. Trong đề xuất, F (ủy quyền) là phần mở rộng.
-- Thêm Envoy cạnh mỗi app. Đề xuất không nhắc tới. Báo cáo phải nói về rủi ro app tin header do Envoy ghi.
-- Inventory không nhận JWT-SVID, nên phép phát lại JWT-SVID của TS-06 vẫn để trong bảng và ghi "chưa kiểm chứng". Nhóm thử phát lại bằng token đã đổi.
+**PDF viết sai, báo cáo phải viết lại**
+
+| Trong PDF | Vấn đề | Báo cáo viết |
+|---|---|---|
+| Mục 7, CR-04 | Còn sót câu nháp "hoặc nếu gửi thẳng dữ liệu lên Vault mã hóa thì ghi là..." | Bỏ câu đó. Nhóm dùng `transit/datakey`, app tự mã hóa bằng AES-256-GCM. |
+| Mục 6, CR-02: khóa riêng "sinh tại workload" | SPIRE Agent mới là nơi tạo khóa, rồi đưa cho workload qua socket ([tài liệu SPIRE](https://spiffe.io/docs/latest/spire-about/spire-concepts/)) | "Khóa riêng sinh trên node bởi SPIRE Agent." |
+| Mục 9, TS-06: phát lại JWT-SVID ở pod "không sở hữu private key tương ứng" | JWT-SVID là loại ai cầm cũng dùng được, không có bước chứng minh khóa riêng. Inventory cũng không nhận JWT-SVID. | Giữ dòng này trong bảng, ghi "chưa kiểm chứng". Thử phát lại bằng token đã đổi có `cnf`. |
+| Mục 4, SR-02: không có secret dài hạn | Hệ thống vẫn có vài khóa sống lâu, xem danh sách dưới | Chỉ khẳng định cho chứng chỉ của các dịch vụ, và liệt kê ngoại lệ. |
+
+Các khóa sống lâu phải khai trong báo cáo:
+
+- Chứng chỉ TLS của Vault và khóa riêng của nó: sống 365 ngày, nằm trong Kubernetes Secret `vault-tls`.
+- Unseal key và root token của Vault: nằm trong file trên máy người dựng.
+- Khóa ký của IdP và STS: sẽ có khi làm D2, nằm trong Kubernetes Secret.
+
+**PDF có nhắc nhưng nhóm không làm**
+
+- Mật khẩu database động (AS3): ghi ngoài phạm vi.
+- Log chống sửa và chống chối bỏ (AS6): log hiện tại không có chữ ký, và audit log của Vault mất khi pod bị xóa. Không tuyên bố hai tính chất này.
+
+**Nhóm làm khác hoặc làm thêm**
+
+- Làm sáu track: A, B, C, E, F, H. Trong PDF, F (ủy quyền) là phần mở rộng. Lý do: mục 16 của đề, cột Cử nhân, yêu cầu một luồng ủy quyền.
+- Thêm Envoy cạnh mỗi app, PDF không nhắc tới. Báo cáo phải nói về rủi ro app tin header do Envoy ghi, và hai cách chặn: Envoy xóa header từ bên ngoài, app chỉ nghe `127.0.0.1`.
 
 ### Các mã dùng trong file này
 
