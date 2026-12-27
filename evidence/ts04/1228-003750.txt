@@ -1,0 +1,87 @@
+# ts04, 2026-12-28T00:37:50+07:00
+commit 5d9818c
+policy.rego sha256 a460ac125038a6d6
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. The database holds only ciphertext; reading needs OPA and Vault
+S01 nonce=3863d40289ee7f03041cb6b5 (12 bytes) ciphertext+tag=39bb70efd0e818c76bbb1e3894c6144473 wrapped_dek=vault:v1:R+KA2V2exeyGZcg...
+S02 nonce=bf88134ed61c977d3fe6f4b5 (12 bytes) ciphertext+tag=64a3025f6a94916fc1bf05bb3b3242e409 wrapped_dek=vault:v1:UOKc6KjwuM5X2H4...
+
+-- genuine-read: 200 {"sku":"S01","quantity":7}
+app:   {"time": "2026-12-27T17:37:52.582+00:00", "request_id": "1228-003750-genuine-read", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "d446c260-12de-46cc-a5ca-aa1f4ae8c463", "reason": null, "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts", "kek_version": "v1", "vault_request_id": "82802f7e-683f-0d41-d5a3-74bd49d31bef"}
+PASS  genuine-read, HTTP status: 200 {"sku":"S01","quantity":7}
+PASS  genuine-read, reason: None
+PASS  decrypts to 7: 200 {"sku":"S01","quantity":7}
+PASS  Vault audit matches the request_id in the app log: transit/decrypt/inventory-kek inventory
+
+== 2. Attacker who can edit the database file but has no key
+
+-- flipped-ciphertext-bit: 500 {"detail":"Record failed integrity check"}
+app:   {"time": "2026-12-27T17:37:54.968+00:00", "request_id": "1228-003750-flipped-ciphertext-bit", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 500, "decision_id": "53c46eb7-0d6f-4b77-96af-18dcfb18a255", "reason": "integrity_failure", "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts"}
+PASS  flipped-ciphertext-bit, HTTP status: 500 {"detail":"Record failed integrity check"}
+PASS  flipped-ciphertext-bit, reason: integrity_failure
+PASS  flipped-ciphertext-bit, no quantity revealed: 0
+
+-- altered-wrapped-dek: 500 {"detail":"Record failed integrity check"}
+app:   {"time": "2026-12-27T17:37:56.298+00:00", "request_id": "1228-003750-altered-wrapped-dek", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 500, "decision_id": "3f5ee056-f8c5-4590-8528-530e174a80fd", "reason": "integrity_failure", "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts"}
+PASS  altered-wrapped-dek, HTTP status: 500 {"detail":"Record failed integrity check"}
+PASS  altered-wrapped-dek, reason: integrity_failure
+PASS  altered-wrapped-dek, no quantity revealed: 0
+S01 nonce=bf88134ed61c977d3fe6f4b5 (12 bytes) ciphertext+tag=64a3025f6a94916fc1bf05bb3b3242e409 wrapped_dek=vault:v1:UOKc6KjwuM5X2H4...
+S02 nonce=3863d40289ee7f03041cb6b5 (12 bytes) ciphertext+tag=39bb70efd0e818c76bbb1e3894c6144473 wrapped_dek=vault:v1:R+KA2V2exeyGZcg...
+
+-- swapped-s01-s02: 500 {"detail":"Record failed integrity check"}
+app:   {"time": "2026-12-27T17:37:58.030+00:00", "request_id": "1228-003750-swapped-s01-s02", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 500, "decision_id": "6cfed48a-577e-4753-9c21-aede52bdceb4", "reason": "integrity_failure", "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts"}
+PASS  swapped-s01-s02, HTTP status: 500 {"detail":"Record failed integrity check"}
+PASS  swapped-s01-s02, reason: integrity_failure
+PASS  swapped-s01-s02, no quantity revealed: 0
+PASS  control: DEK, nonce and tag of the swapped record are genuine, only the AAD is wrong: 0
+
+-- restored: 200 {"sku":"S01","quantity":7}
+app:   {"time": "2026-12-27T17:37:59.477+00:00", "request_id": "1228-003750-restored", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "09183331-0b22-4184-a63b-ca351f05cb56", "reason": null, "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts", "kek_version": "v1", "vault_request_id": "75632033-3a72-e722-f7f0-d6b0df6529af"}
+PASS  restored, HTTP status: 200 {"sku":"S01","quantity":7}
+PASS  restored, reason: None
+
+== 3. Compromised Billing: real SVID, a route to Vault and the wrapped DEK
+deployment.apps/billing-vault created
+Waiting for deployment "billing-vault" rollout to finish: 0 of 1 updated replicas are available...
+deployment "billing-vault" successfully rolled out
+
+-- Billing:
+login inventory 400 ['failed to match all constraints for this login certificate']
+login (no role named) 400 ['failed to match all constraints for this login certificate']
+unwrap 403 ['permission denied']
+PASS  Billing cannot log in, with or without naming the role: 2
+PASS  Billing cannot unwrap the DEK: unwrap 403 ['permission denied']
+
+-- Control, same command from the Inventory pod:
+login inventory 200 token issued
+login (no role named) 200 token issued
+unwrap 200 DEK unwrapped
+PASS  Inventory unwraps the same DEK: unwrap 200 DEK unwrapped
+
+== Vault audit for this run (filtered; Vault itself replaces tokens, keys and ciphertext with an HMAC)
+Lines from Billing (10.42.0.31):
+{"time": "2026-12-27T17:38:01.519393544Z", "path": "auth/cert/login", "from": "10.42.0.31", "id": "bfc929d0-f7f2-c2b5-be1e-30fe8f43e4ba", "common_name": null, "policies": null, "result": "denied"}
+{"time": "2026-12-27T17:38:01.522362895Z", "path": "auth/cert/login", "from": "10.42.0.31", "id": "219efedf-a81a-3f4a-2620-15d348a15352", "common_name": null, "policies": null, "result": "denied"}
+{"time": "2026-12-27T17:38:01.524955429Z", "path": "transit/decrypt/inventory-kek", "from": "10.42.0.31", "id": "cd05a878-e466-bd8c-2d7f-6bbbedc7c75d", "common_name": null, "policies": null, "result": "denied"}
+PASS  audit records all 3 refusals of Billing: 3
+
+== 4. Vault restarts and comes back sealed
+pod "vault-0" deleted from vault namespace
+
+-- vault-sealed: 503 {"detail":"Key service unavailable"}
+app:   {"time": "2026-12-27T17:38:05.816+00:00", "request_id": "1228-003750-vault-sealed", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 503, "decision_id": "b643bbfa-1e10-471c-83fa-56996d29fd3b", "reason": "vault_unavailable", "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts"}
+PASS  vault-sealed, HTTP status: 503 {"detail":"Key service unavailable"}
+PASS  vault-sealed, reason: vault_unavailable
+PASS  vault-sealed, no quantity revealed: 0
+
+-- vault-unsealed: 200 {"sku":"S01","quantity":7}
+app:   {"time": "2026-12-27T17:38:09.589+00:00", "request_id": "1228-003750-vault-unsealed", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "a67427b4-cf1f-4d3b-a842-14f454438ce5", "reason": null, "x5t#S256": "9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts", "kek_version": "v1", "vault_request_id": "38bc5752-d8af-9e1b-2a76-17e4d33ebad3"}
+PASS  vault-unsealed, HTTP status: 200 {"sku":"S01","quantity":7}
+PASS  vault-unsealed, reason: None
+
+RESULT: PASS
+deployment.apps "billing-vault" deleted from shop namespace

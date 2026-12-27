@@ -1,0 +1,63 @@
+# token_check, 2026-12-28T00:36:12+07:00
+commit 5d9818c
+policy.rego sha256 a460ac125038a6d6
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+Order's certificate, x5t#S256: 9hRpZibSGpQdG1ebSn7dJ7r0y6C3rfoXVxIh0n0X_ts
+configmap/sts-jwks-test created
+
+== 1. Mode "service" (control): the token is ignored, every user has the rights of Order
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+deployment "inventory" successfully rolled out
+PASS  service: order sends "an", reads S01: 200 None None user=None opa=asked
+PASS  service: order sends "binh", reads S01: 200 None None user=None opa=asked
+PASS  service: order sends "alg-none", reads S01: 200 None None user=None opa=asked
+PASS  service: token fragments in the logs of Inventory: 0
+
+== 2. Mode "bearer": users are told apart, but the token is not tied to a certificate
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+deployment "inventory" successfully rolled out
+PASS  bearer: order sends "an", reads S01: 200 None None user=user:an opa=asked
+PASS  bearer: order sends "binh", reads S01: 403 policy_deny None user=user:binh opa=asked
+PASS  bearer: billing sends "an", reads S01: 401 invalid_token ActorMismatch user=None opa=not-asked
+Control for the certificate check: these two pass here and fail in mode "cnf"
+PASS  bearer: order sends "no-cnf", reads S01: 200 None None user=user:an opa=asked
+PASS  bearer: order sends "other-cnf", reads S01: 200 None None user=user:an opa=asked
+PASS  bearer: token fragments in the logs of Inventory: 0
+
+== 3. Mode "cnf": the full check
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+deployment "inventory" successfully rolled out
+-- Valid token: OPA decides per user
+PASS  cnf: order sends "an", reads S01: 200 None None user=user:an opa=asked
+PASS  cnf: order sends "an", reads S02: 403 policy_deny None user=user:an opa=asked
+PASS  cnf: order sends "binh", reads S01: 403 policy_deny None user=user:binh opa=asked
+PASS  cnf: order sends "binh", reads S02: 200 None None user=user:binh opa=asked
+PASS  cnf: order sends "chi", reads S01: 403 policy_deny None user=user:chi opa=asked
+-- Defective token: 401, and OPA is not asked
+PASS  cnf: order sends "none", reads S01: 401 invalid_token MissingToken user=None opa=not-asked
+PASS  cnf: order sends "login-token", reads S01: 401 invalid_token WrongType user=None opa=not-asked
+PASS  cnf: order sends "alg-none", reads S01: 401 invalid_token InvalidAlgorithmError user=None opa=not-asked
+PASS  cnf: order sends "hs256-public-key", reads S01: 401 invalid_token InvalidAlgorithmError user=None opa=not-asked
+PASS  cnf: order sends "other-key", reads S01: 401 invalid_token InvalidSignatureError user=None opa=not-asked
+PASS  cnf: order sends "wrong-issuer", reads S01: 401 invalid_token InvalidIssuerError user=None opa=not-asked
+PASS  cnf: order sends "wrong-audience", reads S01: 401 invalid_token InvalidAudienceError user=None opa=not-asked
+PASS  cnf: order sends "expired", reads S01: 401 invalid_token ExpiredSignatureError user=None opa=not-asked
+PASS  cnf: order sends "missing-scope", reads S01: 401 invalid_token MissingScope user=None opa=not-asked
+PASS  cnf: billing sends "an", reads S01: 401 invalid_token ActorMismatch user=None opa=not-asked
+PASS  cnf: order sends "no-cnf", reads S01: 401 invalid_token CertificateMismatch user=None opa=not-asked
+PASS  cnf: order sends "other-cnf", reads S01: 401 invalid_token CertificateMismatch user=None opa=not-asked
+PASS  cnf: token fragments in the logs of Inventory: 0
+
+RESULT: PASS
+persistentvolumeclaim/inventory-data unchanged
+deployment.apps/inventory configured
+service/inventory unchanged
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "inventory" rollout to finish: 1 old replicas are pending termination...
+deployment "inventory" successfully rolled out
+configmap "sts-jwks-test" deleted from shop namespace
