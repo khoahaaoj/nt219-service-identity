@@ -1,220 +1,220 @@
-# Project plan, 26 Dec to 3 Jan
+# Kế hoạch 26/12 đến 03/01
 
-Topic 26: cryptographic service identity for cloud-native services. Team: Hà Nhật Khoa, Nguyễn Tấn Dũng. The proposal we submitted: [25520854_25520368.pdf](25520854_25520368.pdf).
+Đề tài 26: danh tính mật mã cho các dịch vụ cloud-native. Nhóm: Hà Nhật Khoa, Nguyễn Tấn Dũng. Đề xuất đã nộp: [25520854_25520368.pdf](25520854_25520368.pdf).
 
-**Dũng, start here:** read sections 1 to 3, about 5 minutes. Then go to [Dũng's tasks](#6-dũngs-tasks) and begin with D1.
+**Dũng bắt đầu từ đây:** đọc mục 1 đến 3, khoảng 5 phút. Sau đó qua [việc của Dũng](#6-việc-của-dũng) và làm D1. Cách cài và chạy nằm ở [README](README.md).
 
-| Section | What it answers |
+| Mục | Trả lời câu hỏi |
 |---|---|
-| [1. The problem](#1-the-problem) | What are we proving? |
-| [2. How it works](#2-how-it-works) | What happens when Order reads the stock? |
-| [3. Where we are](#3-where-we-are) | What is done, what is next? |
-| [4. Schedule](#4-schedule) | Who does what each day? |
-| [5. Shared rules](#5-shared-rules) | Names, ports, status codes we both must follow |
-| [6. Dũng's tasks](#6-dũngs-tasks) | D1 to D4, with prompts |
-| [7. Khoa's tasks](#7-khoas-tasks) | K1 to K4, with prompts |
-| [8. What we hand in](#8-what-we-hand-in) | Final checklist |
+| [1. Bài toán](#1-bài-toán) | Mình đang chứng minh điều gì? |
+| [2. Hệ thống chạy thế nào](#2-hệ-thống-chạy-thế-nào) | Order đọc kho thì đi qua những đâu? |
+| [3. Đang ở đâu](#3-đang-ở-đâu) | Xong gì rồi, còn gì? |
+| [4. Lịch](#4-lịch) | Mỗi ngày ai làm gì? |
+| [5. Quy ước chung](#5-quy-ước-chung) | Tên, cổng, mã lỗi mà cả hai phải theo |
+| [6. Việc của Dũng](#6-việc-của-dũng) | D1 đến D4, có prompt |
+| [7. Việc của Khoa](#7-việc-của-khoa) | K1 đến K4, có prompt |
+| [8. Bản nộp](#8-bản-nộp) | Cuối cùng phải nộp gì |
 
-## 1. The problem
+## 1. Bài toán
 
-A small shop runs three services on one Kubernetes cluster (k3s):
+Một cửa hàng nhỏ chạy ba dịch vụ trên cùng một cụm Kubernetes (k3s):
 
-| Service | Role |
+| Dịch vụ | Vai trò |
 |---|---|
-| **Inventory** | Holds the stock. Record `S01` has quantity 7. This is what we protect. |
-| **Order** | May read `S01`. |
-| **Billing** | A real, valid service, but it must **not** read the stock. We use it as the attacker. |
+| **Inventory** (kho) | Giữ số lượng hàng. Bản ghi `S01` có số lượng 7. Đây là thứ cần bảo vệ. |
+| **Order** (đặt hàng) | Được đọc `S01`. |
+| **Billing** (thanh toán) | Là dịch vụ thật, hợp lệ, nhưng **không** được đọc kho. Mình dùng nó đóng vai kẻ tấn công. |
 
-Many systems trust any caller inside the internal network. That fails here for two reasons:
+Nhiều hệ thống tin bất kỳ ai đã ở trong mạng nội bộ. Ở đây cách đó không ổn, vì hai lý do:
 
-- Pods restart all the time and get new IP addresses, so an IP says nothing about who is calling.
-- If one pod is taken over, it can call every other service as if it were trusted.
+- Pod khởi động lại liên tục và đổi địa chỉ IP, nên nhìn IP không biết ai đang gọi.
+- Chỉ cần một pod bị chiếm, nó gọi được mọi dịch vụ khác như người nhà.
 
-So Inventory must answer three questions before it returns the number 7:
+Vì vậy trước khi trả số 7, Inventory phải trả lời được ba câu:
 
-1. **Who is calling?** Proven by a certificate, not by an IP.
-2. **Is this caller allowed to do this?** A valid identity is not a permission.
-3. **For whom?** When Order asks on behalf of a user, that user's rights count too.
+1. **Ai đang gọi?** Chứng minh bằng chứng chỉ, không bằng IP.
+2. **Người này có được làm việc này không?** Danh tính thật chưa phải là quyền.
+3. **Gọi giùm ai?** Khi Order hỏi thay cho người dùng, phải xét cả quyền của người dùng đó.
 
-The stock is also encrypted on disk, so stealing the file is not enough.
+Dữ liệu trong kho cũng được mã hóa, nên lấy trộm được file vẫn không đọc được.
 
-### Before and after
+### Trước và sau
 
-We build an insecure version first (the *baseline*) and run the same calls on both, so the report can show the difference.
+Nhóm dựng một bản không bảo vệ trước (gọi là bản đối chứng, *baseline*), rồi chạy cùng những lần gọi đó trên cả hai bản để báo cáo có cái so sánh.
 
-| Call | Baseline | Final version |
+| Lần gọi | Bản đối chứng | Bản cuối |
 |---|---|---|
-| Order reads `S01` for user **An** | 200, quantity 7 | 200, quantity 7 |
-| Order reads `S01` for user **Bình** (only allowed `S02`) | 200, quantity 7 | 403, denied by OPA |
-| Order reads `S01` for user **Chi** (may only create orders) | 200, quantity 7 | Stopped at the STS, Inventory is never called |
-| Billing reads `S01` | 200, quantity 7 | Denied |
+| Order đọc `S01` cho **An** | 200, số lượng 7 | 200, số lượng 7 |
+| Order đọc `S01` cho **Bình** (chỉ được xem `S02`) | 200, số lượng 7 | 403, OPA từ chối |
+| Order đọc `S01` cho **Chi** (chỉ được tạo đơn) | 200, số lượng 7 | Dừng ở STS, không gọi tới Inventory |
+| Billing đọc `S01` | 200, số lượng 7 | Bị từ chối |
 
-These are the expected results. Section 3 shows which ones we have already measured.
+Đây là kết quả mong đợi. Phần nào đã chạy thật thì xem mục 3.
 
-### Threats we test
+### Các mối nguy cần thử
 
-| ID | What can go wrong | What stops it | Test | Status |
+| Mã | Chuyện xấu có thể xảy ra | Cách chặn | Bài thử | Hiện tại |
 |---|---|---|---|---|
-| T1 | A pod is trusted because of its IP | mTLS with a certificate per service | TS-01 | Passed |
-| T2 | A long-lived secret leaks | Certificates that live 1 hour and renew themselves | TS-02 | To do (K4) |
-| T3 | A valid service does more than it should | OPA, deny by default | TS-03 | Passed |
-| T4 | Another service uses our key, or someone edits the stored data | Vault and AES-256-GCM | TS-04 | Passed |
-| T5 | A revoked service can still get in | Short lifetime, plus an OPA rule that blocks at once | TS-05 | To do (K4) |
-| T6 | A certificate or token is stolen and used elsewhere | mTLS proves key ownership, and the token is tied to one certificate | TS-06 | To do (D3) |
-| T7 | Order uses more rights than the user has | Token exchange that narrows the rights | TS-07 | To do (K3, D2, D3) |
+| T1 | Tin một pod chỉ vì IP của nó | mTLS, mỗi dịch vụ một chứng chỉ | TS-01 | Đạt |
+| T2 | Lộ khóa hoặc mật khẩu dùng lâu dài | Chứng chỉ sống 1 giờ, tự đổi | TS-02 | Chưa (K4) |
+| T3 | Dịch vụ thật nhưng làm quá quyền | OPA, mặc định từ chối | TS-03 | Đạt |
+| T4 | Dịch vụ khác dùng khóa của kho, hoặc ai đó sửa dữ liệu | Vault và AES-256-GCM | TS-04 | Đạt |
+| T5 | Đã thu hồi mà vẫn vào được | Chứng chỉ sống ngắn, thêm luật OPA chặn ngay | TS-05 | Chưa (K4) |
+| T6 | Trộm chứng chỉ hoặc token rồi dùng ở chỗ khác | mTLS bắt chứng minh có khóa riêng, token gắn với một chứng chỉ | TS-06 | Chưa (D3) |
+| T7 | Order dùng nhiều quyền hơn người dùng có | Đổi token để thu hẹp quyền | TS-07 | Chưa (K3, D2, D3) |
 
-T1 to T6 are in the proposal. T7 was listed there as an extension.
+T1 đến T6 có trong đề xuất đã nộp. T7 trong đó ghi là phần mở rộng.
 
-## 2. How it works
+## 2. Hệ thống chạy thế nào
 
 ```text
-              SPIRE agent (same node)
+              SPIRE agent (cùng máy)
       ┌───────────────┴──────────────┐
-      │ SVID, Unix socket            │ SVID, Unix socket
-┌─ Order pod ──────┐          ┌─ Inventory pod ───────────────┐
+      │ SVID qua socket              │ SVID qua socket
+┌─ Pod Order ──────┐          ┌─ Pod Inventory ───────────────┐
 │     ▼            │          │      ▼                        │
 │   Envoy ─────────┼── mTLS ─►│    Envoy ─────► app ──► OPA   │
 │     ▲            │          │      │ ▲        │ │           │
 │     │ :9000      │          │      │ └─ :9002 ┘ ▼           │
-│    app           │          │      │    SQLite (encrypted)  │
+│    app           │          │      │     kho SQLite (bản mã)│
 └──────────────────┘          └──────┼────────────────────────┘
-                                     │ mTLS with Inventory's SVID
+                                     │ mTLS, trình SVID của Inventory
                                      ▼
-                                   Vault (master key)
+                                   Vault (giữ khóa chính)
 ```
 
-| Part | Its one job |
+| Món | Việc duy nhất của nó |
 |---|---|
-| **SPIRE** | Gives each service a short-lived certificate, called an **SVID**. The name inside looks like `spiffe://shop.test/order`. |
-| **Envoy** | Sits next to each app. Holds the SVID, does mTLS, and tells the app who called. The apps contain no TLS code. |
-| **OPA** | Answers yes or no: may this caller do this? |
-| **Vault** | Keeps the master key and never releases it. It only unwraps data keys for Inventory. |
+| **SPIRE** | Cấp cho mỗi dịch vụ một chứng chỉ ngắn hạn, gọi là **SVID**. Tên bên trong có dạng `spiffe://shop.test/order`. |
+| **Envoy** | Đứng cạnh mỗi app. Giữ SVID, nói mTLS, và báo cho app biết ai gọi. App không có dòng code TLS nào. |
+| **OPA** | Trả lời được hay không: người này có được làm việc này không? |
+| **Vault** | Giữ khóa chính, không bao giờ đưa ra ngoài. Chỉ mở khóa dữ liệu cho Inventory. |
 
-**One read, step by step**
+**Một lần đọc, từng bước**
 
-1. The Order app calls its own Envoy at `127.0.0.1:9000`.
-2. The two Envoys check each other's SVID over TLS 1.3.
-3. Inventory's Envoy writes the caller's name into the `x-forwarded-client-cert` header (XFCC). It removes any copy sent from outside.
-4. The Inventory app asks OPA. If the answer is no, or OPA is down, it stops with 403.
-5. The app reads the encrypted record and asks Vault to unwrap the data key, through Envoy at `127.0.0.1:9002`.
-6. The app decrypts the record and returns 7.
+1. App Order gọi Envoy của mình ở `127.0.0.1:9000`.
+2. Hai Envoy kiểm chứng chỉ của nhau qua TLS 1.3.
+3. Envoy của Inventory ghi tên bên gọi vào header `x-forwarded-client-cert` (gọi tắt là XFCC), và xóa mọi bản do bên ngoài tự gửi.
+4. App Inventory hỏi OPA. OPA nói không, hoặc OPA bị tắt, thì dừng và trả 403.
+5. App đọc bản ghi đã mã hóa, rồi nhờ Vault mở khóa dữ liệu, đi qua Envoy ở `127.0.0.1:9002`.
+6. App giải mã và trả về 7.
 
-Decryption happens only after OPA says yes. Billing stops at step 4 and never gets near a key.
+OPA cho phép xong mới giải mã. Billing dừng ở bước 4 nên không đụng được tới khóa.
 
-**When Order acts for a user** (delegation, called F8 in our notes, not built yet)
+**Khi Order gọi thay người dùng** (ủy quyền, trong ghi chú gọi là F8, chưa làm)
 
-1. The user sends Order a login token.
-2. Order gives that token to the **STS**, a small token service, and gets a new one back. The new token says "user An, through Order, may read the inventory". It lives 5 minutes and is only valid at Inventory.
-3. Order calls Inventory with the new token. Inventory checks the token, checks that it really came from Order, then asks OPA about the user as well.
+1. Người dùng gửi token đăng nhập cho Order.
+2. Order đưa token đó cho **STS**, một dịch vụ đổi token nhỏ, và nhận token mới. Token mới nói "An, thông qua Order, được đọc kho". Nó sống 5 phút và chỉ dùng được ở Inventory.
+3. Order gọi Inventory kèm token mới. Inventory kiểm token, kiểm đúng là Order đang gửi, rồi hỏi OPA về cả người dùng.
 
-## 3. Where we are
+## 3. Đang ở đâu
 
-As of the evening of 26 Dec. A gate counts as passed only when its log from the real cluster is in `evidence/`.
+Tính đến 27/12. Mỗi cổng chỉ được coi là đạt khi có log chạy thật trên cụm, nằm trong `evidence/`.
 
-| Gate | Question | Status |
+| Cổng | Câu hỏi | Hiện tại |
 |---|---|---|
-| G0 | Does Inventory know who is calling? | **Passed** |
-| G1 | Are callers without permission refused? | **Passed** |
-| G2 | Is the stock encrypted, with the key in Vault? | **Passed** |
-| G3 | How long do issuing, renewing and revoking take? | Not started |
-| G4 | Does Inventory tell An, Bình and Chi apart? | Not started |
-| G5 | How fast is it, and is the report done? | Not started |
+| G0 | Inventory có biết ai đang gọi không? | **Đạt** |
+| G1 | Người không có quyền có bị từ chối không? | **Đạt** |
+| G2 | Kho có được mã hóa, khóa nằm trong Vault không? | **Đạt** |
+| G3 | Cấp, đổi, thu hồi chứng chỉ mất bao lâu? | Chưa làm |
+| G4 | Inventory có phân biệt được An, Bình, Chi không? | Chưa làm |
+| G5 | Chạy nhanh chậm ra sao, báo cáo xong chưa? | Chưa làm |
 
-The code is on `main`: G0 and G1 came with [PR 1](https://github.com/khoahaaoj/nt219-service-identity/pull/1), G2 with [PR 2](https://github.com/khoahaaoj/nt219-service-identity/pull/2).
+Code đã nằm trên `main`: G0 và G1 ở [PR 1](https://github.com/khoahaaoj/nt219-service-identity/pull/1), G2 ở [PR 2](https://github.com/khoahaaoj/nt219-service-identity/pull/2).
 
-Order and Billing are still placeholder containers. D1 replaces them, and then TS-01, TS-03 and TS-04 must be run again.
+Order và Billing vẫn là container tạm. D1 thay chúng bằng dịch vụ thật, sau đó phải chạy lại TS-01, TS-03 và TS-04.
 
-## 4. Schedule
+## 4. Lịch
 
-Every evening: merge into `main` and run everything again on the cluster.
+Mỗi tối: gộp vào `main` và chạy lại tất cả trên cụm.
 
-| Day | Khoa | Dũng | Must be true that evening |
+| Ngày | Khoa | Dũng | Tối phải có |
 |---|---|---|---|
-| **Sat 26 Dec** | K1 ✅ K2 ✅ | D1: Order, Billing, baseline | Order gets 200, Billing gets 403 |
-| **Sun 27 Dec** | Review D1, start K3 | D2: test users, STS, unit tests | The STS issues a token in the unit tests |
-| **Mon 28 Dec** | K3: check the token in Inventory | D2: STS on the cluster, Order exchanges tokens | Order calls Inventory with a delegated token |
-| **Tue 29 Dec** | K3: tie the token to the certificate | D3: the same on the STS side | An 200, Bình 403, Chi stopped at the STS |
-| **Wed 30 Dec** | K4: TS-02 and TS-05 | D3: TS-06 and TS-07 | **G3 and G4 passed.** Code freeze |
-| **Thu 31 Dec** | Report: architecture, data flows, key table, P1 against P2 | D4: latency, charts, traceability table | Every report section has a draft |
-| **Fri 1 Jan** | Buffer | Buffer | |
-| **Sat 2 Jan** | Slides, rebuild Dũng's part from the README | Record the demo, rebuild Khoa's part from the README | Each can explain the other's part |
-| **Sun 3 Jan** | Finish report and slides | Finish repo, numbers, video | Ready to hand in |
+| **T7 26/12** | K1 ✅ K2 ✅ | D1: Order, Billing, bản đối chứng | Order 200, Billing 403 |
+| **CN 27/12** | Xem D1, bắt đầu K3 | D2: người dùng thử, STS, unit test | STS cấp được token trong unit test |
+| **T2 28/12** | K3: kiểm token ở Inventory | D2: đưa STS lên cụm, Order đổi token | Order gọi Inventory bằng token đã đổi |
+| **T3 29/12** | K3: gắn token với chứng chỉ | D3: làm phần đó ở phía STS | An 200, Bình 403, Chi dừng ở STS |
+| **T4 30/12** | K4: TS-02 và TS-05 | D3: TS-06 và TS-07 | **Đạt G3, G4.** Khóa code |
+| **T5 31/12** | Báo cáo: kiến trúc, luồng dữ liệu, bảng khóa, so P1 với P2 | D4: độ trễ, biểu đồ, bảng truy vết | Mục nào của báo cáo cũng có bản nháp |
+| **T6 01/01** | Dự phòng | Dự phòng | |
+| **T7 02/01** | Slide, dựng lại phần của Dũng theo README | Quay demo, dựng lại phần của Khoa theo README | Người này giải thích được phần của người kia |
+| **CN 03/01** | Chốt báo cáo và slide | Chốt repo, số liệu, video | Sẵn sàng nộp |
 
-3 Jan is our own deadline, not an official one. If we fall behind, keep this order: G4 without certificate binding, G4 with it, G3, then measurements. Do not skip a gate.
+03/01 là hạn nhóm tự đặt, không phải hạn chính thức. Nếu trễ thì giữ thứ tự này: G4 chưa gắn chứng chỉ, G4 có gắn, G3, rồi đo. Không nhảy cổng.
 
-## 5. Shared rules
+## 5. Quy ước chung
 
-Tell the other person before changing anything here.
+Muốn đổi gì ở mục này thì báo người kia trước.
 
-### Names and ports
+### Tên và cổng
 
-| Item | Value |
+| Món | Giá trị |
 |---|---|
-| Trust domain, namespace | `shop.test`, `shop` (baseline: `shop-baseline`) |
-| ServiceAccounts | `order`, `inventory`, `billing`, `sts` |
-| Identity | `spiffe://shop.test/<service>` |
-| App | listens on `127.0.0.1:8080` only |
-| Envoy, incoming | port `8443`, TLS 1.3, uses `deploy/envoy/inbound.yaml` |
-| Envoy, outgoing | `127.0.0.1:9000` to Inventory, `9001` to the STS (add in D2), `9002` to Vault (Inventory only) |
-| Image | `shop-<service>:dev`, built by `deploy/up.sh` from `services/<service>/Dockerfile` |
+| Trust domain, namespace | `shop.test`, `shop` (bản đối chứng: `shop-baseline`) |
+| ServiceAccount | `order`, `inventory`, `billing`, `sts` |
+| Danh tính | `spiffe://shop.test/<dịch vụ>` |
+| App | chỉ nghe `127.0.0.1:8080` |
+| Envoy nhận cuộc gọi | cổng `8443`, TLS 1.3, dùng `deploy/envoy/inbound.yaml` |
+| Envoy gọi đi | `127.0.0.1:9000` tới Inventory, `9001` tới STS (thêm ở D2), `9002` tới Vault (chỉ Inventory có) |
+| Image | `shop-<dịch vụ>:dev`, do `deploy/up.sh` build từ `services/<dịch vụ>/Dockerfile` |
 
-### APIs
+### API
 
-| Service | Endpoint | Note |
+| Dịch vụ | Đường dẫn | Ghi chú |
 |---|---|---|
-| Inventory | `GET /inventory/{sku}` | Returns `{"sku":"S01","quantity":7}` |
-| Order | `GET /stock/{sku}` | User token in `Authorization: Bearer <token>` |
-| Billing | `GET /try/{sku}` | Calls Inventory as itself |
-| STS | `POST /token` | Form body, RFC 8693 |
+| Inventory | `GET /inventory/{sku}` | Trả `{"sku":"S01","quantity":7}` |
+| Order | `GET /stock/{sku}` | Token người dùng ở `Authorization: Bearer <token>` |
+| Billing | `GET /try/{sku}` | Gọi Inventory bằng danh tính của chính nó |
+| STS | `POST /token` | Gửi dạng form, theo RFC 8693 |
 
-| Inventory status | Meaning |
+| Mã Inventory trả về | Nghĩa |
 |---|---|
-| 200 | Allowed |
-| 401 | Unknown caller or bad token |
-| 403 | Known caller, not allowed, or OPA is down |
-| 404 | Unknown product |
-| 500 | The stored record was changed |
-| 503 | Vault cannot be used |
+| 200 | Được phép |
+| 401 | Không rõ ai gọi, hoặc token sai |
+| 403 | Biết là ai nhưng không cho, hoặc OPA bị tắt |
+| 404 | Không có mã hàng này |
+| 500 | Bản ghi trong kho đã bị sửa |
+| 503 | Không dùng được Vault |
 
-### Inventory modes (`AUTH_MODE`)
+### Các chế độ của Inventory (`AUTH_MODE`)
 
-| Value | Checks | Status |
+| Giá trị | Kiểm gì | Hiện tại |
 |---|---|---|
-| `baseline` | Nothing. For comparison only | Ready |
-| `service` | Certificate and OPA | Ready |
-| `bearer` | Also the user token | K3 |
-| `cnf` | Also that the token belongs to the caller's certificate. **Final version** | K3 |
+| `baseline` | Không kiểm gì, chỉ để so sánh | Có rồi |
+| `service` | Chứng chỉ và OPA | Có rồi |
+| `bearer` | Thêm token của người dùng | K3 |
+| `cnf` | Thêm: token phải đúng là của chứng chỉ đang gọi. **Bản cuối** | K3 |
 
-If the variable is missing, the app refuses to start.
+Thiếu biến này thì app không chịu khởi động.
 
-### Test users
+### Người dùng thử
 
-| User | Token scope | May read |
+| Người | Scope trong token | Được đọc |
 |---|---|---|
 | An | `order:create inventory:read` | `S01` |
-| Bình | `order:create inventory:read` | `S02` only |
-| Chi | `order:create` | nothing |
+| Bình | `order:create inventory:read` | chỉ `S02` |
+| Chi | `order:create` | không được đọc gì |
 
-### Logs and OPA
+### Log và OPA
 
-- Every call carries `X-Request-ID`.
-- Each app prints one JSON line per request with `request_id, service, caller, subject, sku, status, decision_id`. Never log tokens or keys.
-- OPA input: `{"caller", "action": "read", "resource": "S01", "subject", "scope"}`. The last two are present only after the token was checked.
+- Lần gọi nào cũng mang `X-Request-ID`.
+- Mỗi app in một dòng JSON cho mỗi yêu cầu, có `request_id, service, caller, subject, sku, status, decision_id`. Không bao giờ ghi token hay khóa.
+- Dữ liệu gửi OPA: `{"caller", "action": "read", "resource": "S01", "subject", "scope"}`. Hai trường cuối chỉ có sau khi đã kiểm token.
 
-### Working rules
+### Cách làm việc
 
-- One branch and one pull request per task. The other person reviews before the merge.
-- Docstrings, comments, commit messages and pull requests are in English.
-- Never commit keys, tokens or secrets.
-- Write "tested" or "measured" only when the log is in `evidence/`.
-- Each machine creates its own Vault key file at `~/.config/nt219/vault-init.json`. Do not send or commit it.
-- After a reboot, or when the cluster has run for more than 20 hours, run `deploy/vault.sh` before testing. Otherwise Inventory returns 503.
+- Mỗi việc một nhánh và một pull request. Người kia xem rồi mới gộp.
+- Docstring, comment, commit và pull request viết tiếng Anh. Kế hoạch và README viết tiếng Việt.
+- Không commit khóa, token hay secret.
+- Chỉ ghi "đã test", "đã đo" khi có log trong `evidence/`.
+- Mỗi máy tự tạo khóa Vault riêng ở `~/.config/nt219/vault-init.json`. Không gửi, không commit file này.
+- Vừa khởi động lại máy, hoặc cụm chạy quá 20 giờ, thì chạy `deploy/vault.sh` trước khi test. Quên thì Inventory trả 503.
 
-## 6. Dũng's tasks
+## 6. Việc của Dũng
 
-Each task has a goal, a "done when" list, and a prompt to paste into Claude. Click **Prompt** to open it.
+Mỗi việc có mục tiêu, danh sách "xong khi", và một prompt để dán vào Claude. Bấm **Prompt** để mở.
 
-You need Linux with Docker and k3s, as described in the README. First, get the latest code and deploy it:
+Trước tiên lấy code mới nhất rồi dựng hệ thống. Máy chưa cài gì thì xem [README](README.md).
 
 ```bash
 git switch main && git pull
@@ -224,202 +224,202 @@ git switch main && git pull
 deploy/up.sh
 ```
 
-### D1. Order, Billing and the baseline
+### D1. Order, Billing và bản đối chứng
 
-**Goal:** replace the two placeholder containers with real services, and build the insecure version we compare against.
+**Mục tiêu:** thay hai container tạm bằng dịch vụ thật, và dựng bản không bảo vệ để so sánh.
 
-**Good to know**
+**Cần biết trước**
 
-- In `deploy/shop/order.yaml` and `billing.yaml`, change only the `app` container: use your image and remove the `sleep` command. Keep the name `app` and keep Python in the image, because the scripts in `tests/` run inside it.
-- The Inventory image listens on `127.0.0.1`. The baseline has no Envoy, so its manifest must start the app on `0.0.0.0`.
-- Put the baseline in its own folder, for example `deploy/baseline/`. `deploy/up.sh` applies everything in `deploy/shop/`.
+- Trong `deploy/shop/order.yaml` và `billing.yaml`, chỉ sửa container `app`: dùng image của Dũng và bỏ lệnh `sleep`. Giữ tên `app` và giữ Python trong image, vì các script trong `tests/` chạy bên trong nó.
+- Image Inventory chỉ nghe `127.0.0.1`. Bản đối chứng không có Envoy, nên manifest của nó phải cho app nghe `0.0.0.0`.
+- Để bản đối chứng ở thư mục riêng, ví dụ `deploy/baseline/`, vì `deploy/up.sh` áp dụng mọi thứ trong `deploy/shop/`.
 
-**Done when**
+**Xong khi**
 
-- [ ] In the baseline, Order and Billing both read `S01` = 7, with the log in `evidence/baseline/`.
-- [ ] In the secure version, Order gets 200 and Billing gets 403.
-- [ ] `tests/ts01.sh`, `tests/ts03.sh` and `tests/ts04.sh` pass again with the real services.
-- [ ] Unit tests pass.
-
-<details>
-<summary><b>Prompt</b></summary>
-
-```text
-Read README.md and KE_HOACH_GAP.md. We are short on time: write the code directly and explain briefly afterwards, in Vietnamese. Docstrings, comments, commits and PRs are in English.
-Branch: dung/order-billing. Write services/order and services/billing with FastAPI and httpx, following section 5, each with a Dockerfile, X-Request-ID and JSON logs. Read INVENTORY_URL from the environment, set a timeout, and pass Inventory's error status back to the caller.
-Write the baseline manifest in namespace shop-baseline: plain HTTP, no Envoy, Inventory with AUTH_MODE=baseline listening on 0.0.0.0. Add pytest tests that use a fake Inventory.
-Put the new images into deploy/shop/order.yaml and billing.yaml. Keep the container name "app" and keep Python in the image.
-Run it for real and save the output in evidence/baseline/: Order and Billing must both read S01 = 7. Then run tests/ts01.sh, ts03.sh and ts04.sh again.
-```
-
-</details>
-
-### D2. Test users and the STS
-
-**Goal:** Order swaps the user's token for a narrower one before it calls Inventory.
-
-**Good to know**
-
-- SPIRE already has an entry for `sts`.
-- Give the STS an Envoy with `deploy/envoy/inbound.yaml`, and add a `127.0.0.1:9001` listener to `deploy/envoy/outbound.yaml`.
-- `deploy/up.sh` lists the services it restarts and waits for. Add `sts` there.
-
-**Done when**
-
-- [ ] An and Bình get a delegated token. Chi gets `invalid_scope`.
-- [ ] A caller other than Order gets `invalid_client`.
-- [ ] If the exchange fails, Order stops and does not call Inventory.
-- [ ] Every refusal has a unit test.
+- [ ] Ở bản đối chứng, Order và Billing đều đọc được `S01` = 7, có log trong `evidence/baseline/`.
+- [ ] Ở bản có bảo vệ, Order nhận 200, Billing nhận 403.
+- [ ] `tests/ts01.sh`, `tests/ts03.sh`, `tests/ts04.sh` đạt lại với dịch vụ thật.
+- [ ] Unit test đạt.
 
 <details>
 <summary><b>Prompt</b></summary>
 
 ```text
-Read KE_HOACH_GAP.md. Branch: dung/sts. Write the code directly with FastAPI, PyJWT and cryptography. Do not implement any cryptographic primitive yourself. Explain in Vietnamese; docstrings, comments, commits and PRs are in English.
-Mock IdP: a script that issues ES256 tokens for an, binh and chi. iss=https://idp.shop.test, sub=user:<name>, aud=spiffe://shop.test/order, valid for 10 minutes. An and Binh have scope "order:create inventory:read", Chi only has "order:create".
-STS: POST /token with a form body, behind Envoy mTLS, taking the caller's ID from XFCC. Check in this order:
-(1) the caller is spiffe://shop.test/order, otherwise invalid_client;
-(2) grant_type is urn:ietf:params:oauth:grant-type:token-exchange and subject_token_type is urn:ietf:params:oauth:token-type:access_token, otherwise invalid_request;
-(3) subject_token is ES256 only, with the right iss and aud, not expired and without act, otherwise invalid_request;
-(4) audience is spiffe://shop.test/inventory, otherwise invalid_target;
-(5) granted scope = requested scope ∩ user scope ∩ scope Order may have, asking OPA. Empty means invalid_scope. If OPA fails, refuse.
-Issued token: header typ=at+jwt, alg=ES256, kid. Claims iss=https://sts.shop.test, sub=user:an, aud=spiffe://shop.test/inventory, client_id and act.sub=spiffe://shop.test/order, scope, iat, exp in 5 minutes, jti. The response has access_token, issued_token_type, token_type=Bearer, expires_in, and the header Cache-Control: no-store.
-The IdP and the STS use two different signing keys, created at deploy time, loaded from Kubernetes Secrets, never committed. Give the STS public JWKS to Inventory through a ConfigMap. Never log a token.
-Change Order: when it has a user token, exchange it first, then call Inventory. If the exchange fails, stop and do not call Inventory. Add pytest tests for every refusal.
-References: RFC 8693 sections 2 and 4.1, RFC 9068 section 2, RFC 8725 section 3.
+Đọc README.md và KE_HOACH_GAP.md. Làm gấp: viết code luôn, xong giải thích ngắn bằng tiếng Việt. Docstring, comment, commit và PR viết tiếng Anh.
+Nhánh: dung/order-billing. Viết services/order và services/billing bằng FastAPI và httpx theo mục 5, mỗi cái có Dockerfile, X-Request-ID và log JSON. INVENTORY_URL đọc từ biến môi trường, có timeout, và trả đúng mã lỗi của Inventory cho bên gọi.
+Viết manifest bản đối chứng trong namespace shop-baseline: HTTP thường, không Envoy, Inventory chạy AUTH_MODE=baseline và nghe 0.0.0.0. Viết pytest dùng một Inventory giả.
+Đưa image mới vào deploy/shop/order.yaml và billing.yaml. Giữ tên container là "app" và giữ Python trong image.
+Chạy thật và lưu output vào evidence/baseline/: cả Order và Billing đều phải đọc được S01 = 7. Sau đó chạy lại tests/ts01.sh, ts03.sh và ts04.sh.
 ```
 
 </details>
 
-### D3. Tie the token to the certificate, TS-06 and TS-07
+### D2. Người dùng thử và STS
 
-**Goal:** a stolen token must be useless to anyone who does not hold Order's certificate.
+**Mục tiêu:** trước khi gọi Inventory, Order đổi token của người dùng lấy một token hẹp quyền hơn.
 
-**Good to know**
+**Cần biết trước**
 
-- All Order pods on one machine share one certificate (seen in TS-01). To get a different certificate with the same identity for TS-06, create a second SPIRE entry with the same SPIFFE ID and another selector.
-- Order's certificate renews itself. After a renewal the old token no longer matches, so Order must exchange again.
+- SPIRE đã có sẵn entry cho `sts`.
+- Cho STS một Envoy dùng `deploy/envoy/inbound.yaml`, và thêm cổng `127.0.0.1:9001` vào `deploy/envoy/outbound.yaml`.
+- `deploy/up.sh` có danh sách dịch vụ để khởi động lại và chờ. Thêm `sts` vào đó.
 
-**Done when**
+**Xong khi**
 
-- [ ] TS-07: An 200, Bình 403, Chi stopped at the STS. In `service` mode all three succeed, which is our comparison.
-- [ ] TS-06: a stolen token gets 401 in `cnf` mode, and works in `bearer` mode for a pod with Order's identity but another certificate.
-- [ ] Logs are in `evidence/ts06/` and `evidence/ts07/`, without any token in them.
+- [ ] An và Bình đổi được token. Chi nhận `invalid_scope`.
+- [ ] Bên gọi không phải Order thì nhận `invalid_client`.
+- [ ] Đổi token thất bại thì Order dừng, không gọi Inventory.
+- [ ] Trường hợp từ chối nào cũng có unit test.
 
 <details>
 <summary><b>Prompt</b></summary>
 
 ```text
-Read KE_HOACH_GAP.md, services/sts and services/order. Branch: dung/cnf-ts07. Explain in Vietnamese; docstrings, comments, commits and PRs are in English.
-Add cnf.x5t#S256 to the STS token (RFC 8705 section 3.1): take the hex SHA-256 Hash of Order's certificate from XFCC and convert it to base64url without padding. When Order receives 401 invalid_token, it exchanges the token once more and retries. If the second call also fails, it returns the error.
-Write tests/ts07.sh and run it with AUTH_MODE=service, bearer and cnf: An 200, Binh 403 from OPA, Chi stopped at the STS. In service mode all three can read; that is the comparison.
-Write tests/ts06.sh: (a) a certificate without its private key, and a certificate from a foreign trust domain; (b) Billing uses Order's token and gets 401; a pod with Order's SPIFFE ID but another certificate reuses the token and gets 401; the same case in bearer mode gets through.
-Save the results in evidence/ts06 and evidence/ts07. Write masked claims only, never a token.
+Đọc KE_HOACH_GAP.md. Nhánh: dung/sts. Viết code luôn bằng FastAPI, PyJWT và cryptography, không tự viết thuật toán mật mã. Giải thích bằng tiếng Việt; docstring, comment, commit và PR viết tiếng Anh.
+Mock IdP: script cấp token ES256 cho an, binh, chi. iss=https://idp.shop.test, sub=user:<tên>, aud=spiffe://shop.test/order, hạn 10 phút. An và Bình có scope "order:create inventory:read", Chi chỉ có "order:create".
+STS: POST /token dạng form, nằm sau Envoy mTLS, lấy ID bên gọi từ XFCC. Kiểm theo thứ tự:
+(1) bên gọi là spiffe://shop.test/order, sai thì invalid_client;
+(2) grant_type là urn:ietf:params:oauth:grant-type:token-exchange và subject_token_type là urn:ietf:params:oauth:token-type:access_token, sai thì invalid_request;
+(3) subject_token chỉ nhận ES256, đúng iss và aud, còn hạn, chưa có act, sai thì invalid_request;
+(4) audience là spiffe://shop.test/inventory, sai thì invalid_target;
+(5) scope cấp = scope xin ∩ scope người dùng ∩ scope Order được phép, hỏi OPA. Rỗng thì invalid_scope. OPA lỗi thì từ chối.
+Token cấp ra: header typ=at+jwt, alg=ES256, kid. Claims iss=https://sts.shop.test, sub=user:an, aud=spiffe://shop.test/inventory, client_id và act.sub=spiffe://shop.test/order, scope, iat, exp 5 phút, jti. Phản hồi có access_token, issued_token_type, token_type=Bearer, expires_in, và header Cache-Control: no-store.
+Khóa ký của IdP và của STS là hai khóa khác nhau, sinh lúc triển khai, nạp bằng Kubernetes Secret, không commit. JWKS công khai của STS đưa cho Inventory qua ConfigMap. Không ghi token vào log.
+Sửa Order: có token người dùng thì đổi token trước rồi mới gọi Inventory. Đổi thất bại thì dừng, không gọi Inventory. Viết pytest cho mọi trường hợp từ chối.
+Tham khảo: RFC 8693 mục 2 và 4.1, RFC 9068 mục 2, RFC 8725 mục 3.
 ```
 
 </details>
 
-### D4. Measurements and the traceability table
+### D3. Gắn token với chứng chỉ, TS-06 và TS-07
 
-**Goal:** show what the security costs in time, and link every threat to its proof.
+**Mục tiêu:** ai trộm được token mà không có chứng chỉ của Order thì cũng không dùng được.
 
-**Done when**
+**Cần biết trước**
 
-- [ ] A CSV and a chart with p50, p95 and error rate for all four modes.
-- [ ] `report/traceability.md` links T1 to T7 to a requirement, a mechanism, a test and a log. Rows without a log say "not verified".
+- Các pod Order trên cùng một máy dùng chung một chứng chỉ (thấy ở TS-01). Muốn có chứng chỉ khác mà cùng danh tính để thử TS-06, tạo entry SPIRE thứ hai: cùng SPIFFE ID, khác selector.
+- Chứng chỉ của Order tự đổi mới. Đổi xong thì token cũ không còn khớp, nên Order phải đổi token lại.
+
+**Xong khi**
+
+- [ ] TS-07: An 200, Bình 403, Chi dừng ở STS. Ở chế độ `service` thì cả ba đều đọc được, đó là phần so sánh.
+- [ ] TS-06: token bị trộm nhận 401 ở chế độ `cnf`. Ở chế độ `bearer`, pod có danh tính Order nhưng chứng chỉ khác thì dùng được.
+- [ ] Log nằm ở `evidence/ts06/` và `evidence/ts07/`, bên trong không có token.
 
 <details>
 <summary><b>Prompt</b></summary>
 
 ```text
-Read KE_HOACH_GAP.md and evidence/. Branch: dung/measure. Explain in Vietnamese; docstrings, comments, commits and PRs are in English.
-Use k6 to measure Order reading S01 in four versions: baseline, service, bearer, cnf. Same machine, same concurrency, 3 rounds of 100 requests after warm-up. Measure the token exchange separately. Export CSV, compute p50, p95 and error rate, draw a chart, and record the machine and software versions.
-Write report/traceability.md: T1 to T7, SR, CR, mechanism, TS, result, path to the evidence. Rows without a log say "not verified", including the JWT-SVID replay of TS-06.
+Đọc KE_HOACH_GAP.md, services/sts và services/order. Nhánh: dung/cnf-ts07. Giải thích bằng tiếng Việt; docstring, comment, commit và PR viết tiếng Anh.
+Thêm cnf.x5t#S256 vào token của STS (RFC 8705 mục 3.1): lấy Hash SHA-256 dạng hex của chứng chỉ Order trong XFCC, đổi sang base64url không có dấu =. Order nhận 401 invalid_token thì đổi token lại đúng một lần rồi gọi lại. Lần hai vẫn lỗi thì trả lỗi.
+Viết tests/ts07.sh và chạy với AUTH_MODE=service, bearer, cnf: An 200, Bình 403 do OPA, Chi dừng ở STS. Ở chế độ service cả ba đều đọc được, đây là đối chứng.
+Viết tests/ts06.sh: (a) chứng chỉ không kèm khóa riêng, và chứng chỉ từ trust domain lạ; (b) Billing dùng token của Order thì 401; pod có SPIFFE ID của Order nhưng chứng chỉ khác dùng lại token thì 401; cùng ca đó ở chế độ bearer thì lọt.
+Lưu kết quả vào evidence/ts06 và evidence/ts07. Chỉ ghi claim đã che, không ghi token.
 ```
 
 </details>
 
-## 7. Khoa's tasks
+### D4. Đo tốc độ và bảng truy vết
 
-### K1 and K2. Done on 26 Dec
+**Mục tiêu:** cho thấy bảo mật làm chậm đi bao nhiêu, và nối từng mối nguy với bằng chứng của nó.
 
-| Test | What it showed | Checks |
+**Xong khi**
+
+- [ ] Có CSV và biểu đồ p50, p95, tỷ lệ lỗi cho cả bốn chế độ.
+- [ ] `report/truy_vet.md` nối T1 đến T7 với yêu cầu, cơ chế, bài thử và log. Dòng nào chưa có log thì ghi "chưa kiểm chứng".
+
+<details>
+<summary><b>Prompt</b></summary>
+
+```text
+Đọc KE_HOACH_GAP.md và evidence/. Nhánh: dung/measure. Giải thích bằng tiếng Việt; docstring, comment, commit và PR viết tiếng Anh.
+Dùng k6 đo Order đọc S01 ở bốn bản: baseline, service, bearer, cnf. Cùng máy, cùng mức đồng thời, 3 lượt x 100 yêu cầu sau khi chạy nóng. Đo riêng bước đổi token. Xuất CSV, tính p50, p95 và tỷ lệ lỗi, vẽ biểu đồ, ghi cấu hình máy và phiên bản phần mềm.
+Viết report/truy_vet.md: T1 đến T7, SR, CR, cơ chế, TS, kết quả, đường dẫn tới evidence. Dòng nào chưa có log thì ghi "chưa kiểm chứng", gồm cả phép phát lại JWT-SVID của TS-06.
+```
+
+</details>
+
+## 7. Việc của Khoa
+
+### K1 và K2. Xong ngày 26/12
+
+| Bài thử | Cho thấy điều gì | Kết quả |
 |---|---|---|
-| TS-01 | Order is recognised after its pods and IPs change. A pod without an SVID cannot connect. | 16 passed, 0 failed |
-| TS-03 | Billing gets 403, even with a forged header. When OPA is killed, Order is refused too. | 18 passed, 0 failed |
-| TS-04 | Changing one bit, swapping two records, or Billing asking Vault for the key all fail. | 25 passed, 0 failed |
+| TS-01 | Đổi pod, đổi IP vẫn nhận ra Order. Pod không có SVID thì không kết nối được. | 16 đạt, 0 hỏng |
+| TS-03 | Billing nhận 403, kể cả khi giả header. Tắt OPA thì Order cũng bị từ chối. | 18 đạt, 0 hỏng |
+| TS-04 | Sửa một bit, tráo hai bản ghi, hay Billing xin Vault mở khóa đều thất bại. | 25 đạt, 0 hỏng |
 
-The logs are in `evidence/ts01/`, `evidence/ts03/` and `evidence/ts04/`.
+Log nằm ở `evidence/ts01/`, `evidence/ts03/` và `evidence/ts04/`.
 
-### K3. Check the delegated token in Inventory
+### K3. Kiểm token ở Inventory
 
-**Goal:** Inventory accepts a token only if every check passes, and never falls back to Order's own rights.
+**Mục tiêu:** Inventory chỉ nhận token khi qua hết mọi bước kiểm, và không bao giờ quay về dùng quyền riêng của Order.
 
-**Done when**
+**Xong khi**
 
-- [ ] Each of these gets 401: wrong type, `alg` none, HS256, bad signature, wrong issuer, wrong audience, expired, missing scope, token of another caller, missing or wrong `cnf`.
-- [ ] OPA also looks at the user and the scope.
-
-<details>
-<summary><b>Prompt</b></summary>
-
-```text
-Read KE_HOACH_GAP.md, section 8 of PHAN_BIEN_VA_KE_HOACH_DE_TAI_26.md (only on Khoa's machine) and services/inventory. Branch: khoa/g4-verify. Write the code directly. Explain in Vietnamese; docstrings, comments, commits and PRs are in English.
-Write verify_delegated_token with PyJWT, in the order given in section 8. AUTH_MODE=bearer skips the cnf step. AUTH_MODE=cnf requires cnf.x5t#S256 to match the Hash in XFCC. Any failed step returns 401 invalid_token, does not ask OPA, and does not fall back to Order's own rights. Extend the OPA policy to check subject and scope.
-pytest cases: wrong typ, alg none, HS256 signed with the public key, bad signature, wrong iss, wrong aud, expired, missing scope, act.sub different from the channel, missing cnf, wrong cnf. Create test keys at run time, never commit them.
-```
-
-</details>
-
-### K4. Credential lifetime, TS-02 and TS-05
-
-**Goal:** measure how fast a service gets its certificate, renews it, and loses access after it is revoked.
-
-**Done when**
-
-- [ ] No static secret found in the repo, images or manifests.
-- [ ] An expired certificate is refused.
-- [ ] CSV files with at least 5 runs of each measurement are in `evidence/ts02/` and `evidence/ts05/`.
+- [ ] Các trường hợp sau đều nhận 401: sai loại token, `alg` none, HS256, sai chữ ký, sai nơi cấp, sai nơi nhận, hết hạn, thiếu scope, token của bên gọi khác, thiếu hoặc sai `cnf`.
+- [ ] OPA xét thêm người dùng và scope.
 
 <details>
 <summary><b>Prompt</b></summary>
 
 ```text
-Read KE_HOACH_GAP.md and deploy/. Branch: khoa/g3-lifecycle. Write the scripts directly. Explain in Vietnamese; docstrings, comments, commits and PRs are in English.
-TS-02: scan the repo, images and manifests for static secrets. Let an SVID expire and call again. Measure how long the first SVID takes when a pod starts and how long a renewal takes with a short TTL, and record the serial before and after.
-TS-05: delete the registration entries of Billing and of Order. Measure the time from deletion to the first refusal in two ways: waiting for the SVID to expire, and blocking at once with an OPA rule. Include connections that are already open.
-At least 5 runs per measurement. Export CSV with timestamps to evidence/ts02 and evidence/ts05. The script must recreate the deleted entries at the end.
+Đọc KE_HOACH_GAP.md, mục 8 của PHAN_BIEN_VA_KE_HOACH_DE_TAI_26.md (chỉ có trên máy Khoa) và services/inventory. Nhánh: khoa/g4-verify. Viết code luôn. Giải thích bằng tiếng Việt; docstring, comment, commit và PR viết tiếng Anh.
+Viết verify_delegated_token bằng PyJWT theo đúng thứ tự ở mục 8. AUTH_MODE=bearer bỏ bước cnf. AUTH_MODE=cnf bắt buộc cnf.x5t#S256 khớp Hash trong XFCC. Sai bước nào cũng trả 401 invalid_token, không hỏi OPA, không quay về quyền riêng của Order. Mở rộng luật OPA để xét subject và scope.
+pytest đủ ca: sai typ, alg none, HS256 ký bằng khóa công khai, sai chữ ký, sai iss, sai aud, hết hạn, thiếu scope, act.sub khác kênh, thiếu cnf, sai cnf. Khóa test sinh lúc chạy, không commit.
 ```
 
 </details>
 
-## 8. What we hand in
+### K4. Vòng đời chứng chỉ, TS-02 và TS-05
 
-From section 10 of the proposal:
+**Mục tiêu:** đo xem một dịch vụ được cấp chứng chỉ, đổi chứng chỉ và mất quyền sau khi bị thu hồi mất bao lâu.
 
-| Item | Owner |
+**Xong khi**
+
+- [ ] Không tìm thấy secret cố định nào trong repo, image, manifest.
+- [ ] Chứng chỉ hết hạn thì bị từ chối.
+- [ ] Có CSV trong `evidence/ts02/` và `evidence/ts05/`, mỗi phép đo ít nhất 5 lần.
+
+<details>
+<summary><b>Prompt</b></summary>
+
+```text
+Đọc KE_HOACH_GAP.md và deploy/. Nhánh: khoa/g3-lifecycle. Viết script luôn. Giải thích bằng tiếng Việt; docstring, comment, commit và PR viết tiếng Anh.
+TS-02: quét repo, image, manifest tìm secret cố định. Để một SVID hết hạn rồi gọi lại. Đo thời gian cấp SVID lần đầu khi tạo pod và thời gian đổi với TTL ngắn, ghi serial trước và sau.
+TS-05: xóa registration entry của Billing và của Order. Đo từ lúc xóa tới lần bị từ chối đầu tiên theo hai cách: chờ SVID hết hạn, và chặn ngay bằng luật OPA. Tính cả kết nối đang mở.
+Mỗi phép đo ít nhất 5 lần. Xuất CSV có mốc thời gian vào evidence/ts02 và evidence/ts05. Cuối script phải tạo lại entry đã xóa.
+```
+
+</details>
+
+## 8. Bản nộp
+
+Theo mục 10 của đề xuất đã nộp:
+
+| Thứ phải nộp | Ai lo |
 |---|---|
-| Report, including the P1 against P2 comparison | Both |
-| Repository with Dockerfiles, k3s manifests and a rebuild guide | Both |
-| Tests that should pass and attacks that should fail, with logs | Both |
-| Benchmark CSV and traceability table | Dũng (D4) |
-| Short runbook: add a service, rotate a certificate, react to a compromised service | **Nobody yet** |
+| Báo cáo, có phần so P1 với P2 | Cả hai |
+| Repo có Dockerfile, manifest k3s, hướng dẫn dựng lại | Cả hai |
+| Bộ thử đúng và thử tấn công, kèm log | Cả hai |
+| CSV đo tốc độ và bảng truy vết | Dũng (D4) |
+| Hướng dẫn vận hành ngắn: thêm dịch vụ, đổi chứng chỉ, xử lý khi một dịch vụ bị chiếm | **Chưa ai nhận** |
 
-### What changed since the proposal
+### Khác gì so với đề xuất
 
-These are our own choices. The report must say so.
+Đây là lựa chọn của nhóm, báo cáo phải nói rõ.
 
-- We run six tracks: A, B, C, E, F and H. The proposal listed F (delegation) as an extension.
-- We added Envoy next to each app. The proposal does not mention it. The report must cover the risk that the app trusts a header written by Envoy.
-- Inventory does not accept JWT-SVIDs, so the JWT-SVID replay in TS-06 stays in the table as "not verified". We test replay with the delegated token instead.
+- Nhóm làm sáu track: A, B, C, E, F, H. Trong đề xuất, F (ủy quyền) là phần mở rộng.
+- Thêm Envoy cạnh mỗi app. Đề xuất không nhắc tới. Báo cáo phải nói về rủi ro app tin header do Envoy ghi.
+- Inventory không nhận JWT-SVID, nên phép phát lại JWT-SVID của TS-06 vẫn để trong bảng và ghi "chưa kiểm chứng". Nhóm thử phát lại bằng token đã đổi.
 
-### Codes used in this file
+### Các mã dùng trong file này
 
-| Code | Meaning |
+| Mã | Nghĩa |
 |---|---|
-| K1 to K4, D1 to D4 | Tasks of Khoa and Dũng. In the proposal, K1 to K3 are the attackers. |
-| G0 to G5 | Our own checkpoints, in order. Not the "Track G" of the assignment. |
-| TS-01 to TS-07 | Test scenarios. TS-01 to TS-06 come from the proposal. |
-| T1 to T7 | Threats |
+| K1 đến K4, D1 đến D4 | Việc của Khoa và của Dũng. Trong file PDF thì K1 đến K3 lại là kẻ tấn công. |
+| G0 đến G5 | Các cổng nhóm tự đặt, qua lần lượt. Không phải "Track G" của đề. |
+| TS-01 đến TS-07 | Các bài thử. TS-01 đến TS-06 lấy từ đề xuất. |
+| T1 đến T7 | Các mối nguy |
 
-References: [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html) token exchange, [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705.html) certificate-bound tokens, [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) access token format, [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html) JWT best practices.
+Tài liệu: [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html) đổi token, [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705.html) gắn token với chứng chỉ, [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) dạng access token, [RFC 8725](https://www.rfc-editor.org/rfc/rfc8725.html) dùng JWT cho an toàn.

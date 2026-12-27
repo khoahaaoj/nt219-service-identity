@@ -1,34 +1,53 @@
-# NT219 · Topic 26: cryptographic service identity for cloud-native services
+# NT219 · Đề tài 26: danh tính mật mã cho dịch vụ cloud-native
 
-Team: Hà Nhật Khoa, Nguyễn Tấn Dũng.
+Nhóm: Hà Nhật Khoa, Nguyễn Tấn Dũng.
 
-Three services, Order, Inventory and Billing, run on k3s. Order may read stock record S01. Billing has a valid identity but may not read it.
+Ba dịch vụ Order, Inventory (kho) và Billing chạy trên k3s. Order được đọc bản ghi kho `S01`. Billing có danh tính thật nhưng không được đọc.
 
-Problem, schedule, tasks and shared rules: [KE_HOACH_GAP.md](KE_HOACH_GAP.md). Submitted proposal: [25520854_25520368.pdf](25520854_25520368.pdf).
+- Bài toán, lịch, việc của từng người, quy ước chung: [KE_HOACH_GAP.md](KE_HOACH_GAP.md)
+- Đề xuất đã nộp: [25520854_25520368.pdf](25520854_25520368.pdf)
 
-## Order of work
+## Cài lần đầu
 
-Move to the next gate only when the previous one has a real log.
+Cần máy Linux có git, python3, openssl và Docker. Gõ `docker ps` không cần sudo mà chạy được là ổn.
 
-- G0: Inventory reads the caller's SPIFFE ID over mTLS.
-- G1: OPA decides, Inventory enforces. If OPA fails, the call is refused.
-- G2: Vault Transit, and S01 encrypted with AES-256-GCM.
-- G3: issue, rotate and revoke certificates.
-- G4: Order calls on behalf of a user (F8, RFC 8693).
-- G5: measure p50/p95 and write the report.
-
-## Run
-
-You need Linux with Docker and [k3s](https://docs.k3s.io/quick-start).
+Cài [k3s](https://docs.k3s.io/quick-start). Máy đã có k3s thì bỏ qua bước này:
 
 ```bash
-deploy/up.sh      # build, deploy SPIRE and Vault, issue SPIFFE IDs, deploy Order, Inventory, Billing
-tests/ts01.sh     # identity survives new pods and IPs, a caller without an SVID is refused
-tests/ts03.sh     # Billing is denied, forged headers do not get through, a dead OPA means denied
-tests/ts04.sh     # edited or swapped ciphertext, Billing asking to unwrap, a sealed Vault
+curl -sfL https://get.k3s.io | sh -
 ```
 
-Each run is saved in `evidence/`. Tests that need no cluster:
+Kiểm tra, thấy `Ready` là được:
+
+```bash
+sudo k3s kubectl get nodes
+```
+
+Lấy code:
+
+```bash
+git clone https://github.com/khoahaaoj/nt219-service-identity.git && cd nt219-service-identity
+```
+
+## Chạy
+
+Dựng toàn bộ: build image, SPIRE, Vault, rồi Order, Inventory, Billing. Lần đầu phải tải image nên hơi lâu. Chạy lại bao nhiêu lần cũng được.
+
+```bash
+deploy/up.sh
+```
+
+Xong sẽ thấy `order` 2/2, `billing` 2/2, `inventory` 3/3, đều `Running`.
+
+Chạy các bài thử. Mỗi bài gần cuối phải có dòng `KẾT QUẢ: ĐẠT`, và tự lưu kết quả vào `evidence/`.
+
+| Lệnh | Thử cái gì |
+|---|---|
+| `tests/ts01.sh` | Đổi pod, đổi IP vẫn nhận ra Order. Pod không có chứng chỉ thì bị chặn. |
+| `tests/ts03.sh` | Billing bị từ chối, giả header không lọt, tắt OPA thì từ chối hết. |
+| `tests/ts04.sh` | Sửa hoặc tráo dữ liệu đã mã hóa, Billing xin mở khóa, Vault bị niêm phong. |
+
+Test không cần cụm (`opa test` cần cài [OPA](https://www.openpolicyagent.org/docs)):
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r services/inventory/requirements.txt pytest
@@ -36,27 +55,46 @@ python3 -m venv .venv && .venv/bin/pip install -r services/inventory/requirement
 opa test policies
 ```
 
-Every pod has an Envoy that holds the SVID and speaks mTLS. Inventory asks an OPA in the same pod. Order and Billing are placeholder containers for now, so the scripts have something to call from.
+## Khi gặp lỗi
+
+| Thấy gì | Làm gì |
+|---|---|
+| Inventory trả 503 | Chạy `deploy/vault.sh`. Hay gặp sau khi khởi động lại máy, hoặc khi cụm chạy quá 20 giờ. |
+| Đang build mà báo `network is unreachable` | Mạng chập chờn, chạy lại `deploy/up.sh`. |
+| Pod không lên | Xem `sudo k3s kubectl -n shop get pods` rồi gửi cho người kia. |
+
+## Thứ tự làm
+
+Bước trước có log thật thì mới sang bước sau.
+
+- G0: Inventory đọc được danh tính (SPIFFE ID) của bên gọi qua mTLS.
+- G1: OPA quyết định, Inventory thực hiện. OPA lỗi thì từ chối.
+- G2: Vault Transit, và mã hóa S01 bằng AES-256-GCM.
+- G3: cấp, đổi và thu hồi chứng chỉ.
+- G4: Order gọi thay người dùng (F8, RFC 8693).
+- G5: đo p50/p95 và viết báo cáo.
+
+Mỗi pod có một Envoy giữ chứng chỉ (SVID) và nói mTLS thay cho app. Inventory hỏi OPA chạy trong cùng pod. Order và Billing hiện là container tạm, để script có chỗ gọi thử.
 
 ## Vault
 
-Each record has its own DEK and is encrypted with AES-256-GCM. The KEK `inventory-kek` stays in Vault Transit and cannot be exported. Inventory's Envoy opens mTLS to Vault with its SVID, and Vault issues a token only to `spiffe://shop.test/inventory`.
+Mỗi bản ghi có một khóa dữ liệu (DEK) riêng, mã hóa bằng AES-256-GCM. Khóa chính (KEK) tên `inventory-kek` nằm trong Vault Transit và không xuất ra được. Envoy của Inventory mở mTLS tới Vault bằng SVID, và Vault chỉ cấp token cho `spiffe://shop.test/inventory`.
 
-- **The unseal key and root token** are in `~/.config/nt219/vault-init.json`, outside the repo. Losing this file means losing the KEK, and with it the data.
-- **Run `deploy/vault.sh` again** after a reboot, because Vault seals itself, or after the SPIRE CA has rotated, because Vault keeps its own copy of the trust bundle. If you forget, Inventory returns 503 and reveals nothing.
-- **The SPIRE CA** lives 24 hours by default. The next CA joins the bundle from hour 12 and starts signing from hour 20 (source of 1.17.0: [slot.go](https://github.com/spiffe/spire/blob/v1.17.0/pkg/server/ca/manager/slot.go), [lifetime.go](https://github.com/spiffe/spire/blob/v1.17.0/pkg/server/ca/lifetime.go)). Running `vault.sh` between those two points avoids any interruption.
-- **Common Name:** Vault Cert Auth uses the CN as the alias name and fails when it is empty, and default SVIDs have an empty CN. The SPIRE entries therefore carry a DNS name, which SPIRE copies into the CN. Access is still decided by the URI SAN, never by the CN.
-- **Limits:** one unseal key held by one person; the audit log goes to the pod's stdout, so it is lost with the pod; the Vault token is a bearer token that lives 15 minutes in the app's memory.
+- **Unseal key và root token** nằm ở `~/.config/nt219/vault-init.json`, ngoài repo. Mỗi máy có một file riêng. Không gửi, không commit, không xóa: mất file này là mất KEK, tức mất dữ liệu.
+- **Khi nào chạy lại `deploy/vault.sh`:** sau khi khởi động lại máy, vì Vault tự niêm phong; và khi CA của SPIRE đã đổi, vì Vault giữ một bản sao trust bundle. Quên thì Inventory trả 503, không lộ dữ liệu.
+- **CA của SPIRE** mặc định sống 24 giờ. CA kế tiếp vào bundle từ giờ thứ 12 và bắt đầu ký từ giờ thứ 20 (mã nguồn 1.17.0: [slot.go](https://github.com/spiffe/spire/blob/v1.17.0/pkg/server/ca/manager/slot.go), [lifetime.go](https://github.com/spiffe/spire/blob/v1.17.0/pkg/server/ca/lifetime.go)). Chạy `vault.sh` trong khoảng đó thì không bị gián đoạn.
+- **Common Name:** Vault Cert Auth lấy CN làm tên alias và báo lỗi khi CN trống, mà SVID mặc định để trống CN. Vì vậy entry SPIRE có thêm tên DNS, SPIRE chép tên này vào CN. Quyền vẫn xét theo URI SAN, không xét theo CN.
+- **Giới hạn:** một unseal key do một người giữ; audit log ghi ra stdout của pod nên mất khi pod bị xóa; token Vault là loại ai cầm cũng dùng được, sống 15 phút trong bộ nhớ app.
 
-## Inventory API
+## API của Inventory
 
 ```text
 GET /inventory/S01 → 200 → {"sku": "S01", "quantity": 7}
 ```
 
-## Rules
+## Quy ước
 
-- One branch per task. The other person reviews before it is merged into `main`.
-- Docstrings, comments, commit messages and pull requests are in English.
-- Never commit private keys, tokens or secrets.
-- Write "tested" or "measured" only when there is a real log.
+- Mỗi việc một nhánh. Người kia xem rồi mới gộp vào `main`.
+- Docstring, comment, commit và pull request viết tiếng Anh. README và kế hoạch viết tiếng Việt.
+- Không commit khóa riêng, token hay secret.
+- Chỉ ghi "đã test", "đã đo" khi có log thật.
