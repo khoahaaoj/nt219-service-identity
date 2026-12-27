@@ -1,0 +1,72 @@
+# ts03, 2026-12-27T22:12:32+07:00
+commit 0d083be
+policy.rego sha256 511fc6cc85c6369e
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. Permissions per service
+
+-- order-reads-s01: 200 {"sku":"S01","quantity":7}
+envoy: {"log":"request","path":"/inventory/S01","peer_ip":"10.42.0.167","peer_serial":"842a64cf888597681d3aeb5d029bf9ca","peer_uri":"spiffe://shop.test/order","request_id":"1227-221232-order-reads-s01","status":200,"time":"2026-12-27T15:12:33.257Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-27T15:12:33.258+00:00", "request_id": "1227-221232-order-reads-s01", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S01", "status": 200, "decision_id": "7b5c2851-d14a-4d39-ac76-581fcc6aac5e", "reason": null, "x5t#S256": "nJQUHPjaZH3N6PNKInFWmPBblF2IgJ7pxtxH4z3A74Y", "kek_version": "v1", "vault_request_id": "b0b55595-2752-b581-c50c-6bcb62e32338"}
+opa:   {"decision_id":"7b5c2851-d14a-4d39-ac76-581fcc6aac5e","input":{"action":"read","caller":"spiffe://shop.test/order","resource":"S01"},"labels":{"id":"337980a5-8a6e-4773-9b29-1c7bdb2cff8e","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":79130,"timer_rego_query_eval_ns":84520,"timer_server_handler_ns":198646},"msg":"Decision Log","path":"inventory/allow","req_id":11,"requested_by":"127.0.0.1:47518","result":true,"time":"2026-12-27T15:12:33Z","timestamp":"2026-12-27T15:12:33.263367513Z","type":"openpolicyagent.org/decision_logs"}
+PASS  order-reads-s01, HTTP status: 200 {"sku":"S01","quantity":7}
+PASS  order-reads-s01, caller seen by the app: spiffe://shop.test/order
+PASS  order-reads-s01, mTLS with TLS 1.3 seen by Envoy: TLSv1.3 spiffe://shop.test/order
+PASS  order-reads-s01, OPA decision: True spiffe://shop.test/order
+
+-- billing-reads-s01: 403 {"detail":"Forbidden"}
+envoy: {"log":"request","path":"/inventory/S01","peer_ip":"10.42.0.164","peer_serial":"fa6332fa5974dbec1edb511b4d9b40e3","peer_uri":"spiffe://shop.test/billing","request_id":"1227-221232-billing-reads-s01","status":403,"time":"2026-12-27T15:12:35.081Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-27T15:12:35.082+00:00", "request_id": "1227-221232-billing-reads-s01", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/billing", "subject": null, "sku": "S01", "status": 403, "decision_id": "df0b873c-73a7-493a-ae2a-26cd61c3d155", "reason": "policy_deny", "x5t#S256": "me-ca9tGaUwaXzicvLQLCUXIIPf3OqwyV-0VPmW3AI0"}
+opa:   {"decision_id":"df0b873c-73a7-493a-ae2a-26cd61c3d155","input":{"action":"read","caller":"spiffe://shop.test/billing","resource":"S01"},"labels":{"id":"337980a5-8a6e-4773-9b29-1c7bdb2cff8e","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":81254,"timer_rego_query_eval_ns":31169,"timer_server_handler_ns":140416},"msg":"Decision Log","path":"inventory/allow","req_id":12,"requested_by":"127.0.0.1:47524","result":false,"time":"2026-12-27T15:12:35Z","timestamp":"2026-12-27T15:12:35.087842691Z","type":"openpolicyagent.org/decision_logs"}
+PASS  billing-reads-s01, HTTP status: 403 {"detail":"Forbidden"}
+PASS  billing-reads-s01, caller seen by the app: spiffe://shop.test/billing
+PASS  billing-reads-s01, mTLS with TLS 1.3 seen by Envoy: TLSv1.3 spiffe://shop.test/billing
+PASS  billing-reads-s01, OPA decision: False spiffe://shop.test/billing
+
+-- order-reads-s02: 403 {"detail":"Forbidden"}
+envoy: {"log":"request","path":"/inventory/S02","peer_ip":"10.42.0.167","peer_serial":"842a64cf888597681d3aeb5d029bf9ca","peer_uri":"spiffe://shop.test/order","request_id":"1227-221232-order-reads-s02","status":403,"time":"2026-12-27T15:12:36.887Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-27T15:12:36.888+00:00", "request_id": "1227-221232-order-reads-s02", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/order", "subject": null, "sku": "S02", "status": 403, "decision_id": "65d87c25-2763-4694-bf79-3731c561f722", "reason": "policy_deny", "x5t#S256": "nJQUHPjaZH3N6PNKInFWmPBblF2IgJ7pxtxH4z3A74Y"}
+opa:   {"decision_id":"65d87c25-2763-4694-bf79-3731c561f722","input":{"action":"read","caller":"spiffe://shop.test/order","resource":"S02"},"labels":{"id":"337980a5-8a6e-4773-9b29-1c7bdb2cff8e","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":72988,"timer_rego_query_eval_ns":35517,"timer_server_handler_ns":139093},"msg":"Decision Log","path":"inventory/allow","req_id":13,"requested_by":"127.0.0.1:47532","result":false,"time":"2026-12-27T15:12:36Z","timestamp":"2026-12-27T15:12:36.893984789Z","type":"openpolicyagent.org/decision_logs"}
+PASS  order-reads-s02, HTTP status: 403 {"detail":"Forbidden"}
+PASS  order-reads-s02, caller seen by the app: spiffe://shop.test/order
+PASS  order-reads-s02, mTLS with TLS 1.3 seen by Envoy: TLSv1.3 spiffe://shop.test/order
+PASS  order-reads-s02, OPA decision: False spiffe://shop.test/order
+
+== 2. Compromised Billing: real SVID, its Envoy forwards a forged XFCC header naming Order
+configmap/envoy-evil created
+deployment.apps/billing-evil created
+Waiting for deployment "billing-evil" rollout to finish: 0 of 1 updated replicas are available...
+deployment "billing-evil" successfully rolled out
+
+-- billing-as-order: 403 {"detail":"Forbidden"}
+envoy: {"log":"request","path":"/inventory/S01","peer_ip":"10.42.0.169","peer_serial":"fa6332fa5974dbec1edb511b4d9b40e3","peer_uri":"spiffe://shop.test/billing","request_id":"1227-221232-billing-as-order","status":403,"time":"2026-12-27T15:12:44.722Z","tls":"TLSv1.3"}
+app:   {"time": "2026-12-27T15:12:44.723+00:00", "request_id": "1227-221232-billing-as-order", "service": "inventory", "auth_mode": "service", "caller": "spiffe://shop.test/billing", "subject": null, "sku": "S01", "status": 403, "decision_id": "2d91c607-a7f7-4ba3-b373-dbdb0cc81820", "reason": "policy_deny", "x5t#S256": "me-ca9tGaUwaXzicvLQLCUXIIPf3OqwyV-0VPmW3AI0"}
+opa:   {"decision_id":"2d91c607-a7f7-4ba3-b373-dbdb0cc81820","input":{"action":"read","caller":"spiffe://shop.test/billing","resource":"S01"},"labels":{"id":"337980a5-8a6e-4773-9b29-1c7bdb2cff8e","version":"1.23.3"},"level":"info","metrics":{"counter_server_query_cache_hit":1,"timer_rego_input_parse_ns":84620,"timer_rego_query_eval_ns":32240,"timer_server_handler_ns":161004},"msg":"Decision Log","path":"inventory/allow","req_id":14,"requested_by":"127.0.0.1:38664","result":false,"time":"2026-12-27T15:12:44Z","timestamp":"2026-12-27T15:12:44.73043457Z","type":"openpolicyagent.org/decision_logs"}
+PASS  billing-as-order, HTTP status: 403 {"detail":"Forbidden"}
+PASS  billing-as-order, caller seen by the app: spiffe://shop.test/billing
+PASS  billing-as-order, mTLS with TLS 1.3 seen by Envoy: TLSv1.3 spiffe://shop.test/billing
+PASS  billing-as-order, OPA decision: False spiffe://shop.test/billing
+
+== 3. OPA dies: Order must be refused too
++0.0s call 1: 200
++3.1s call 27: 403
++3.6s call 31: 200
++9.4s call 38: 503
++9.5s call 39: 200
+84 calls in total
+200 None: 79
+403 opa_unavailable: 4
+200 without decision_id: 0
+PASS  some calls refused because OPA is down: 403 opa_unavailable: 4
+PASS  no call allowed without a decision: 200 without decision_id: 0
+Calls that never reached Inventory (error returned by the caller's Envoy):
+{"duration_ms":5001,"error":null,"flags":"UF","log":"outbound","path":"/inventory/S01","request_id":"1227-221232-poll-38","server":"10.43.163.88:8443","server_uri":null,"status":503,"time":"2026-12-27T15:12:50.980Z"}
+OPA is back and Order can read S01.
+NAME                         READY   STATUS    RESTARTS      AGE
+inventory-7b48f5ff9d-6crkm   3/3     Running   1 (14s ago)   58s
+
+RESULT: PASS
+deployment.apps "billing-evil" deleted from shop namespace
+configmap "envoy-evil" deleted from shop namespace

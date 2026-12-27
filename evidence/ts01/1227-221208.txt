@@ -1,0 +1,59 @@
+# ts01, 2026-12-27T22:12:08+07:00
+commit 0d083be
+policy.rego sha256 511fc6cc85c6369e
+envoy=envoyproxy/envoy:v1.40.2
+app=shop-inventory:dev
+opa=openpolicyagent/opa:1.23.3
+
+== 1. Three Order replicas, three IPs
+deployment.apps/order scaled
+Waiting for deployment "order" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "order" rollout to finish: 2 of 3 updated replicas are available...
+deployment "order" successfully rolled out
+order-5cdd9497fc-cz5xw     ip=10.42.0.165  spiffe://shop.test/order serial=842a64cf888597681d3aeb5d029bf9ca
+PASS  order-5cdd9497fc-cz5xw reads S01: 200 {"sku":"S01","quantity":7}
+PASS  order-5cdd9497fc-cz5xw source IP: 10.42.0.165
+PASS  order-5cdd9497fc-cz5xw identity: spiffe://shop.test/order
+order-5cdd9497fc-dmvgp     ip=10.42.0.162  spiffe://shop.test/order serial=842a64cf888597681d3aeb5d029bf9ca
+PASS  order-5cdd9497fc-dmvgp reads S01: 200 {"sku":"S01","quantity":7}
+PASS  order-5cdd9497fc-dmvgp source IP: 10.42.0.162
+PASS  order-5cdd9497fc-dmvgp identity: spiffe://shop.test/order
+order-5cdd9497fc-qtqfm     ip=10.42.0.166  spiffe://shop.test/order serial=842a64cf888597681d3aeb5d029bf9ca
+PASS  order-5cdd9497fc-qtqfm reads S01: 200 {"sku":"S01","quantity":7}
+PASS  order-5cdd9497fc-qtqfm source IP: 10.42.0.166
+PASS  order-5cdd9497fc-qtqfm identity: spiffe://shop.test/order
+Distinct SVID serials across the three Order pods on this node: 1 (1 means they share one certificate)
+
+== 2. Order pod deleted, the new one has a new name and IP
+deployment.apps/order scaled
+pod "order-5cdd9497fc-cz5xw" deleted from shop namespace
+pod "order-5cdd9497fc-dmvgp" deleted from shop namespace
+pod "order-5cdd9497fc-qtqfm" deleted from shop namespace
+deployment "order" successfully rolled out
+before: order-5cdd9497fc-dmvgp 10.42.0.162 
+after:  order-5cdd9497fc-pq6qv 10.42.0.167
+PASS  Order pod was replaced: different
+order-5cdd9497fc-pq6qv     ip=10.42.0.167  spiffe://shop.test/order serial=842a64cf888597681d3aeb5d029bf9ca
+PASS  order-5cdd9497fc-pq6qv reads S01: 200 {"sku":"S01","quantity":7}
+PASS  order-5cdd9497fc-pq6qv source IP: 10.42.0.167
+PASS  order-5cdd9497fc-pq6qv identity: spiffe://shop.test/order
+
+== 3. A pod without a SPIRE entry
+deployment.apps/stranger created
+Waiting for deployment "stranger" rollout to finish: 0 of 1 updated replicas are available...
+deployment "stranger" successfully rolled out
+PASS  through its own Envoy, no SVID issued: ERR <urlopen error [Errno 111] Connection refused>
+tls-without-certificate BLOCKED SSLError(1, '[SSL: TLSV13_ALERT_CERTIFICATE_REQUIRED] tlsv13 alert certificate required (_ssl.c:2581)')
+plain-http BLOCKED RemoteDisconnected('Remote end closed connection without response')
+direct-to-app-port BLOCKED ConnectionRefusedError(111, 'Connection refused')
+PASS  three direct attempts, number blocked: 3
+Logged by Inventory's Envoy:
+{"log":"connection","peer_ip":"10.42.0.168","peer_uri":null,"time":"2026-12-27T15:12:30.508Z","tls":"TLSv1.3","tls_error":"TLS_error:|268435648:SSL_routines:OPENSSL_internal:PEER_DID_NOT_RETURN_A_CERTIFICATE:peer_did_not_provide_required_client_certificate:TLS_error_end"}
+{"log":"connection","peer_ip":"10.42.0.168","peer_uri":null,"time":"2026-12-27T15:12:30.512Z","tls":"TLSv1.2","tls_error":"TLS_error:|268435612:SSL_routines:OPENSSL_internal:HTTP_REQUEST:TLS_error_end"}
+
+== 4. Billing has a valid SVID but is not Order
+PASS  Billing reads S01: 403 {"detail":"Forbidden"}
+
+RESULT: PASS
+deployment.apps "stranger" deleted from shop namespace
+deployment.apps/order scaled
